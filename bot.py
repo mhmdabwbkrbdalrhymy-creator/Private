@@ -58,7 +58,12 @@ LIBRARY = {
             }
         ],
         "Physics ⚛️": [],
-        "Mathematics 📐": [],
+        "Mathematics 📐": [
+            {
+                "title": "Mathematics Examination – 50 Questions",
+                "url": "https://wonderful-fairy-a28baf.netlify.app/",
+            }
+        ],
         "ICT 💻": [
             {
                 "title": "ICT (1) – First Year – Lecture 4: Communication and Internet Technologies in Healthcare",
