@@ -57,6 +57,10 @@ LIBRARY = {
             {
                 "title": "Professionalism & Ethics",
                 "url": "https://prismatic-puppy-36a877.netlify.app/",
+            },
+            {
+                "title": "Doctors’ Professional Relations and Duties",
+                "url": "https://rainbow-hamster-053d7f.netlify.app/",
             }
         ],
         "الدراسات الإسلامية 📖": [
