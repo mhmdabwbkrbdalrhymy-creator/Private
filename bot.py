@@ -55,6 +55,10 @@ LIBRARY = {
             {
                 "title": "Introduction to ICT and Its Importance in Medicine",
                 "url": "https://tranquil-gelato-702a2c.netlify.app/",
+            },
+            {
+                "title": "ICT – Computer & Medical Data (Lectures 2 & 3)",
+                "url": "https://incandescent-bonbon-71265d.netlify.app/",
             }
         ],
         "Medical Ethics 🩺": [
