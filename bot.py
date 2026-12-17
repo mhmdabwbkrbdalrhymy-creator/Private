@@ -29,6 +29,10 @@ LIBRARY = {
             {
                 "title": "Biology Examination – Lectures 5 & 6: Mitosis and Meiosis",
                 "url": "https://superlative-sable-b583fd.netlify.app/",
+            },
+            {
+                "title": "اختبار الأحياء – 100 سؤال (70 اختيار متعدد + 30 صح وخطأ)",
+                "url": "https://verdant-zabaione-710cd3.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [
