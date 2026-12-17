@@ -31,6 +31,10 @@ LIBRARY = {
             {
                 "title": "اختبار الكيمياء الأول",
                 "url": "https://fluffy-monstera-071313.netlify.app/",
+            },
+            {
+                "title": "Gases – Online MCQ Examination",
+                "url": "https://shiny-gumption-8ffd6d.netlify.app/",
             }
         ],
         "Physics ⚛️": [],
