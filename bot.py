@@ -13,6 +13,10 @@ LIBRARY = {
             {
                 "title": "Characteristics of Living Things",
                 "url": "https://roaring-tulumba-8cc23a.netlify.app/",
+            },
+            {
+                "title": "Classification of Living Organisms",
+                "url": "https://funny-fox-3d6230.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [],
