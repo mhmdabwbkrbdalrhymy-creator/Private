@@ -17,6 +17,10 @@ LIBRARY = {
             {
                 "title": "Classification of Living Organisms",
                 "url": "https://funny-fox-3d6230.netlify.app/",
+            },
+            {
+                "title": "Cell Types Examination",
+                "url": "https://spiffy-taffy-535989.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [],
