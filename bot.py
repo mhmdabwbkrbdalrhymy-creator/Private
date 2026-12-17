@@ -21,6 +21,10 @@ LIBRARY = {
             {
                 "title": "Cell Types Examination",
                 "url": "https://spiffy-taffy-535989.netlify.app/",
+            },
+            {
+                "title": "Cell Structure and Function",
+                "url": "https://cheerful-moonbeam-2f07b6.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [],
