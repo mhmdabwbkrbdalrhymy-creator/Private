@@ -140,10 +140,12 @@ LIBRARY = {
 WELCOME = "مرحباً بك في منصة نيرفتي 🌿\nاختر الـ Semester الذي تريد الدخول إليه:"
 
 def semesters_keyboard():
-    return InlineKeyboardMarkup([
+    rows = [
         [InlineKeyboardButton(name, callback_data=f"sem:{name}")]
         for name in LIBRARY
-    ])
+    ]
+    rows.append([InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")])
+    return InlineKeyboardMarkup(rows)
 
 def back_keyboard(target="home"):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
@@ -157,6 +159,24 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = q.data
     if data == "home":
         await q.edit_message_text(WELCOME, reply_markup=semesters_keyboard())
+        return
+    if data == "about:bot":
+        about = (
+            "🌟 مرحباً بك في Nervity Exams Bot 🌟\n\n"
+            "بوت نيرفيتي للامتحانات هو منصتك التعليمية المساعدة لطلاب كلية الطب، جامعة أم درمان الأهلية.\n\n"
+            "أنشأنا هذا البوت ليكون وسيلة سهلة ومنظمة للوصول إلى الامتحانات الإلكترونية، مرتبة حسب الفصول الدراسية والمواد والشيتات.\n\n"
+            "🎯 هدفنا:\n"
+            "- تسهيل الوصول إلى الامتحانات.\n"
+            "- مساعدة الطلاب على المراجعة والاستعداد للامتحانات.\n"
+            "- توفير مرجع تعليمي يستفيد منه طلاب الدفعات الحالية والقادمة.\n"
+            "- جعل رحلة الدراسة أكثر تنظيماً وسهولة.\n\n"
+            "نطمح أن يكون هذا العمل بداية لمشروع تعليمي يستمر ويتطور، ويخدمنا ويخدم الأجيال القادمة بإذن الله.\n\n"
+            "📅 تاريخ إنشاء البوت: 17 ديسمبر 2026.\n\n"
+            "💚 Nervity Exams\n"
+            "معاً نحو التميز والنجاح.\n\n"
+            "Produced by Dr Mohamed Abu Bakr"
+        )
+        await q.edit_message_text(about, reply_markup=back_keyboard("home"))
         return
     if data.startswith("sem:"):
         semester = data[4:]
