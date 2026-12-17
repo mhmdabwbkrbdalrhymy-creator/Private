@@ -32,6 +32,10 @@ LIBRARY = {
             {
                 "title": "Medical Error",
                 "url": "https://elaborate-stroopwafel-79ac3e.netlify.app/",
+            },
+            {
+                "title": "Professionalism & Ethics",
+                "url": "https://prismatic-puppy-36a877.netlify.app/",
             }
         ],
         "الدراسات الإسلامية 📖": [
