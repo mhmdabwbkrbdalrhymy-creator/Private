@@ -6,9 +6,7 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Cont
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nervity")
 
-# Add each exam using its original title and destination URL.
-# Example:
-# "Biology": [{"title": "Sheet 1", "url": "https://example.com"}]
+# Add exams here using their original title and published URL.
 LIBRARY = {
     "Semester One": {},
     "Semester Two": {},
@@ -21,9 +19,10 @@ LIBRARY = {
 WELCOME = "مرحباً بك في منصة نيرفتي 🌿\nاختر الـ Semester الذي تريد الدخول إليه:"
 
 def semesters_keyboard():
-    rows = [[InlineKeyboardButton(name, callback_data=f"sem:{name}")]
-            for name in LIBRARY]
-    return InlineKeyboardMarkup(rows)
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(name, callback_data=f"sem:{name}")]
+        for name in LIBRARY
+    ])
 
 def back_keyboard(target="home"):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
@@ -68,11 +67,20 @@ def main():
     token = os.getenv("BOT_TOKEN")
     if not token:
         raise RuntimeError("Missing BOT_TOKEN environment variable")
+    host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+    if not host:
+        raise RuntimeError("Missing RENDER_EXTERNAL_HOSTNAME")
     app = Application.builder().token(token).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(menu))
-    log.info("Nervity library bot is starting")
-    app.run_polling()
+    log.info("Starting Nervity bot webhook")
+    app.run_webhook(
+        listen="0.0.0.0",
+        port=int(os.getenv("PORT", "10000")),
+        url_path=token,
+        webhook_url=f"https://{host}/{token}",
+        drop_pending_updates=True,
+    )
 
 if __name__ == "__main__":
     main()
