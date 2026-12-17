@@ -25,9 +25,19 @@ LIBRARY = {
                 "url": "https://elaborate-stroopwafel-79ac3e.netlify.app/",
             }
         ],
-        "الدراسات الإسلامية 📖": [],
+        "الدراسات الإسلامية 📖": [
+            {
+                "title": "الحكم الشرعي",
+                "url": "https://mellifluous-pavlova-64ffa2.netlify.app/",
+            }
+        ],
         "الدراسات السودانية 🇸🇩": [],
-        "اللغة العربية 📝": [],
+        "اللغة العربية 📝": [
+            {
+                "title": "Arabic Grammar Exam",
+                "url": "https://arabic-grammar-exam.netlify.app/",
+            }
+        ],
         "اللغة الإنجليزية 🔤": [],
         "الإحصاء 📊": [
             {
