@@ -26,6 +26,10 @@ LIBRARY = {
             {
                 "title": "ICT (1) – First Year – Lecture 4: Communication and Internet Technologies in Healthcare",
                 "url": "https://precious-cocada-7c2697.netlify.app/",
+            },
+            {
+                "title": "Introduction to ICT and Its Importance in Medicine",
+                "url": "https://tranquil-gelato-702a2c.netlify.app/",
             }
         ],
         "Medical Ethics 🩺": [
