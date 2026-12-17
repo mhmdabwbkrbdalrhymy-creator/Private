@@ -1,0 +1,78 @@
+import os
+import logging
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("nervity")
+
+# Add each exam using its original title and destination URL.
+# Example:
+# "Biology": [{"title": "Sheet 1", "url": "https://example.com"}]
+LIBRARY = {
+    "Semester One": {},
+    "Semester Two": {},
+    "Semester Three": {},
+    "Semester Four": {},
+    "Semester Five": {},
+    "Semester Six": {},
+}
+
+WELCOME = "مرحباً بك في منصة نيرفتي 🌿\nاختر الـ Semester الذي تريد الدخول إليه:"
+
+def semesters_keyboard():
+    rows = [[InlineKeyboardButton(name, callback_data=f"sem:{name}")]
+            for name in LIBRARY]
+    return InlineKeyboardMarkup(rows)
+
+def back_keyboard(target="home"):
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard())
+
+async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    data = q.data
+    if data == "home":
+        await q.edit_message_text(WELCOME, reply_markup=semesters_keyboard())
+        return
+    if data.startswith("sem:"):
+        semester = data[4:]
+        subjects = LIBRARY.get(semester, {})
+        if not subjects:
+            await q.edit_message_text(
+                f"{semester}\nلا توجد مواد مضافة حالياً.",
+                reply_markup=back_keyboard("home"))
+            return
+        keyboard = [[InlineKeyboardButton(subject, callback_data=f"sub:{semester}:{subject}")]
+                    for subject in subjects]
+        keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
+        await q.edit_message_text(semester, reply_markup=InlineKeyboardMarkup(keyboard))
+        return
+    if data.startswith("sub:"):
+        _, semester, subject = data.split(":", 2)
+        items = LIBRARY.get(semester, {}).get(subject, [])
+        if not items:
+            await q.edit_message_text(
+                subject + "\nلا توجد ملفات مضافة حالياً.",
+                reply_markup=back_keyboard(f"sem:{semester}"))
+            return
+        keyboard = [[InlineKeyboardButton(item["title"], url=item["url"])]
+                    for item in items if item.get("url")]
+        keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
+        await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
+
+def main():
+    token = os.getenv("BOT_TOKEN")
+    if not token:
+        raise RuntimeError("Missing BOT_TOKEN environment variable")
+    app = Application.builder().token(token).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(menu))
+    log.info("Nervity library bot is starting")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
