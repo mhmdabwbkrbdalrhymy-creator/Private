@@ -19,7 +19,12 @@ LIBRARY = {
         "الدراسات السودانية 🇸🇩": [],
         "اللغة العربية 📝": [],
         "اللغة الإنجليزية 🔤": [],
-        "الإحصاء 📊": [],
+        "الإحصاء 📊": [
+            {
+                "title": "Research Methodology & Statistics | Lecture 1",
+                "url": "https://timely-flan-918919.netlify.app/",
+            }
+        ],
     },
     "Semester Two": {},
     "Semester Three": {},
