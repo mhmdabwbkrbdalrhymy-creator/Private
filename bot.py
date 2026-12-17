@@ -9,7 +9,12 @@ log = logging.getLogger("nervity")
 # Add exams here using their original title and published URL.
 LIBRARY = {
     "Semester One": {
-        "Biology 🧬": [],
+        "Biology 🧬": [
+            {
+                "title": "Characteristics of Living Things",
+                "url": "https://roaring-tulumba-8cc23a.netlify.app/",
+            }
+        ],
         "Chemistry ⚗️": [],
         "Physics ⚛️": [],
         "Mathematics 📐": [],
