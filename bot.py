@@ -117,9 +117,7 @@ LIBRARY = {
             {"title": "أصول الفقه والحكم الشرعي – المحاضرتان الأولى والثانية", "url": "https://precious-pothos-392c4a.netlify.app/"},
             {"title": "امتحان الدراسات الإسلامية – 50 سؤال", "url": "https://dulcet-phoenix-bd50ac.netlify.app/"},
         ],
-        "الدراسات السودانية 🇸🇩": [
-            {"title": "امتحان دراسات سودانية", "url": "https://harmonious-figolla-5085b3.netlify.app/"},
-        ],
+        "الدراسات السودانية 🇸🇩": [],
         "اللغة العربية 📝": [
             {"title": "Arabic Grammar Exam", "url": "https://arabic-grammar-exam.netlify.app/"},
         ],
