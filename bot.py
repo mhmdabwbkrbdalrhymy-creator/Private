@@ -8,7 +8,19 @@ log = logging.getLogger("nervity")
 
 # Add exams here using their original title and published URL.
 LIBRARY = {
-    "Semester One": {},
+    "Semester One": {
+        "Biology": [],
+        "Chemistry": [],
+        "Physics": [],
+        "Mathematics": [],
+        "ICT": [],
+        "Medical Ethics": [],
+        "الدراسات الإسلامية": [],
+        "الدراسات السودانية": [],
+        "اللغة العربية": [],
+        "اللغة الإنجليزية": [],
+        "الإحصاء": [],
+    },
     "Semester Two": {},
     "Semester Three": {},
     "Semester Four": {},
