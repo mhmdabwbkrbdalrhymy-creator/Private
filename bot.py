@@ -33,6 +33,10 @@ LIBRARY = {
             {
                 "title": "اختبار الأحياء – 100 سؤال (70 اختيار متعدد + 30 صح وخطأ)",
                 "url": "https://verdant-zabaione-710cd3.netlify.app/",
+            },
+            {
+                "title": "Biology – Sheet 7",
+                "url": "https://gentle-cactus-730737.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [
