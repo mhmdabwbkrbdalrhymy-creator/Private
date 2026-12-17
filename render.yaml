@@ -1,12 +1,9 @@
 services:
-  - type: worker
+  - type: web
     name: nervity-exams-bot
     runtime: python
     region: frankfurt
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: python bot.py
     autoDeploy: true
-    envVars:
-      - key: BOT_TOKEN
-        sync: false
