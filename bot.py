@@ -50,6 +50,10 @@ LIBRARY = {
             {
                 "title": "امتحان أصول الفقه – المحاضرة الأولى",
                 "url": "https://teal-seahorse-6841ff.netlify.app/",
+            },
+            {
+                "title": "أصول الفقه والحكم الشرعي – المحاضرتان الأولى والثانية",
+                "url": "https://precious-pothos-392c4a.netlify.app/",
             }
         ],
         "الدراسات السودانية 🇸🇩": [
