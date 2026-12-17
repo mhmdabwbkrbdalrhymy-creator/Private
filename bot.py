@@ -27,7 +27,12 @@ LIBRARY = {
                 "url": "https://cheerful-moonbeam-2f07b6.netlify.app/",
             }
         ],
-        "Chemistry ⚗️": [],
+        "Chemistry ⚗️": [
+            {
+                "title": "اختبار الكيمياء الأول",
+                "url": "https://fluffy-monstera-071313.netlify.app/",
+            }
+        ],
         "Physics ⚛️": [],
         "Mathematics 📐": [],
         "ICT 💻": [
