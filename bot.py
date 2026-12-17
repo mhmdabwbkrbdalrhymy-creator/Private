@@ -25,6 +25,10 @@ LIBRARY = {
             {
                 "title": "Cell Structure and Function",
                 "url": "https://cheerful-moonbeam-2f07b6.netlify.app/",
+            },
+            {
+                "title": "Biology Examination – Lectures 5 & 6: Mitosis and Meiosis",
+                "url": "https://superlative-sable-b583fd.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [
