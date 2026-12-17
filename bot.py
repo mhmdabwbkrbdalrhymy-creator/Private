@@ -19,7 +19,12 @@ LIBRARY = {
                 "url": "https://precious-cocada-7c2697.netlify.app/",
             }
         ],
-        "Medical Ethics 🩺": [],
+        "Medical Ethics 🩺": [
+            {
+                "title": "Medical Error",
+                "url": "https://elaborate-stroopwafel-79ac3e.netlify.app/",
+            }
+        ],
         "الدراسات الإسلامية 📖": [],
         "الدراسات السودانية 🇸🇩": [],
         "اللغة العربية 📝": [],
