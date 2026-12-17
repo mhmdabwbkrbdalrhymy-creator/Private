@@ -35,7 +35,12 @@ LIBRARY = {
                 "url": "https://teal-seahorse-6841ff.netlify.app/",
             }
         ],
-        "الدراسات السودانية 🇸🇩": [],
+        "الدراسات السودانية 🇸🇩": [
+            {
+                "title": "امتحان دراسات سودانية",
+                "url": "https://harmonious-figolla-5085b3.netlify.app/",
+            }
+        ],
         "اللغة العربية 📝": [
             {
                 "title": "Arabic Grammar Exam",
