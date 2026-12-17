@@ -51,6 +51,10 @@ LIBRARY = {
             {
                 "title": "Gases – Online MCQ Examination",
                 "url": "https://shiny-gumption-8ffd6d.netlify.app/",
+            },
+            {
+                "title": "Chemistry & Biochemistry – Sheet 2",
+                "url": "https://jolly-frangipane-3806ef.netlify.app/",
             }
         ],
         "Physics ⚛️": [],
