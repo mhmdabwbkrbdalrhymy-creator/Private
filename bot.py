@@ -29,6 +29,10 @@ LIBRARY = {
             {
                 "title": "الحكم الشرعي",
                 "url": "https://mellifluous-pavlova-64ffa2.netlify.app/",
+            },
+            {
+                "title": "امتحان أصول الفقه – المحاضرة الأولى",
+                "url": "https://teal-seahorse-6841ff.netlify.app/",
             }
         ],
         "الدراسات السودانية 🇸🇩": [],
