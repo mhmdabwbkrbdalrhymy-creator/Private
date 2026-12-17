@@ -37,6 +37,10 @@ LIBRARY = {
             {
                 "title": "Biology – Sheet 7",
                 "url": "https://gentle-cactus-730737.netlify.app/",
+            },
+            {
+                "title": "Glandular Epithelium",
+                "url": "https://chipper-dolphin-bcf8bd.netlify.app/",
             }
         ],
         "Chemistry ⚗️": [
