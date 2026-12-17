@@ -152,6 +152,8 @@ def back_keyboard(target="home"):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard())
+    about_keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")]])
+    await update.message.reply_text("للتعرّف على البوت:", reply_markup=about_keyboard)
 
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
