@@ -277,8 +277,8 @@ def is_admin(user_id):
     return bool(admin_id and str(user_id) == admin_id)
 
 def semesters_keyboard(user_id=None):
-    library = get_library()
-    rows = [[InlineKeyboardButton(name, callback_data=f"sem:{name}")] for name in library]
+    # The home menu must never wait for Supabase; semester names are local and stable.
+    rows = [[InlineKeyboardButton(name, callback_data=f"sem:{name}")] for name in LIBRARY]
     rows.append([InlineKeyboardButton("🏆 لوحة المتصدرين", callback_data="lb:choose")])
     rows.append([InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")])
     if user_id and is_admin(user_id):
@@ -288,11 +288,15 @@ def semesters_keyboard(user_id=None):
 def back_keyboard(target="home"):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def save_user_in_background(user):
     try:
-        await asyncio.to_thread(save_bot_user, update.effective_user)
+        await asyncio.to_thread(save_bot_user, user)
     except Exception:
-        log.exception("Could not register bot user")
+        log.exception("Could not register/update bot user in background")
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Reply immediately; a slow/unavailable Supabase database must not block /start.
+    asyncio.create_task(save_user_in_background(update.effective_user))
     await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard(update.effective_user.id))
     about_keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")]])
     await update.message.reply_text("للتعرّف على البوت:", reply_markup=about_keyboard)
@@ -363,10 +367,8 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     data = q.data
-    try:
-        await asyncio.to_thread(save_bot_user, q.from_user)
-    except Exception:
-        log.exception("Could not update bot user activity")
+    # Do not make Telegram button responses wait for the analytics database.
+    asyncio.create_task(save_user_in_background(q.from_user))
 
     if data == "home":
         await q.edit_message_text(WELCOME, reply_markup=semesters_keyboard(q.from_user.id))
@@ -541,7 +543,8 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("sem:"):
         semester = data[4:]
-        subjects = get_library().get(semester, {})
+        library = await asyncio.to_thread(get_library)
+        subjects = library.get(semester, {})
         if not subjects:
             if semester in {"Semester Two", "Semester Three", "Semester Four", "Semester Five", "Semester Six"}:
                 message = (
@@ -563,7 +566,8 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data.startswith("sub:"):
         _, semester, subject = data.split(":", 2)
-        items = get_library().get(semester, {}).get(subject, [])
+        library = await asyncio.to_thread(get_library)
+        items = library.get(semester, {}).get(subject, [])
         if not items:
             await q.edit_message_text(subject + "\nلا توجد ملفات مضافة حالياً.", reply_markup=back_keyboard(f"sem:{semester}"))
             return
