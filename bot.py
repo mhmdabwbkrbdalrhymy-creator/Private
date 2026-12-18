@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
+from telegram.request import HTTPXRequest
 
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler, ContextTypes,
@@ -631,19 +632,28 @@ def main():
             ensure_seeded_links()
         except Exception:
             log.exception("Could not seed exam links; built-in menu remains available")
-    app = Application.builder().token(token).build()
+    request = HTTPXRequest(connection_pool_size=20, connect_timeout=30, read_timeout=30, write_timeout=30, pool_timeout=30)
+    app = Application.builder().token(token).request(request).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, admin_text_input))
     app.add_handler(CallbackQueryHandler(menu))
+    async def log_unhandled_error(update, context):
+        log.error("Unhandled Telegram update error", exc_info=context.error)
+    app.add_error_handler(log_unhandled_error)
     log.info("Starting Nervity Exams bot webhook")
     app.run_webhook(
         listen="0.0.0.0",
         port=int(os.getenv("PORT", "10000")),
         url_path=token,
         webhook_url=f"https://{host}/{token}",
-        drop_pending_updates=True,
+        bootstrap_retries=-1,
+        connect_timeout=30,
+        read_timeout=30,
+        write_timeout=30,
+        pool_timeout=30,
+        drop_pending_updates=False,
     )
 
 if __name__ == "__main__":
