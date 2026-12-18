@@ -295,9 +295,14 @@ async def save_user_in_background(user):
         log.exception("Could not register/update bot user in background")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Reply immediately; a slow/unavailable Supabase database must not block /start.
-    asyncio.create_task(save_user_in_background(update.effective_user))
+    # Show the menu immediately, then wait for the database write to finish.
+    # This avoids losing /start registrations in an un-awaited background task.
     await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard(update.effective_user.id))
+    try:
+        await asyncio.to_thread(save_bot_user, update.effective_user)
+        log.info("Registered /start user %s in Supabase", update.effective_user.id)
+    except Exception:
+        log.exception("Could not register /start user %s in Supabase", update.effective_user.id)
     about_keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")]])
     await update.message.reply_text("للتعرّف على البوت:", reply_markup=about_keyboard)
 
