@@ -188,6 +188,21 @@ def get_bot_stats():
         "month": count_since(month),
     }
 
+def secondary_supabase_configured():
+    return bool(os.getenv("SECONDARY_SUPABASE_URL") and os.getenv("SECONDARY_SUPABASE_SERVICE_ROLE_KEY"))
+
+def secondary_supabase_request(path):
+    base_url = os.environ["SECONDARY_SUPABASE_URL"].rstrip("/")
+    api_key = os.environ["SECONDARY_SUPABASE_SERVICE_ROLE_KEY"]
+    request = urllib.request.Request(
+        f"{base_url}/rest/v1/{path}",
+        headers={"apikey": api_key, "Authorization": f"Bearer {api_key}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        body = response.read().decode("utf-8")
+    return json.loads(body) if body else []
+
 def get_attempts(exam_id=None):
     path = (
         "exam_attempts?select=student_name,user_id,exam_id,exam_title,score,"
@@ -195,7 +210,37 @@ def get_attempts(exam_id=None):
     )
     if exam_id:
         path += "&exam_id=eq." + urllib.parse.quote(exam_id, safe="")
-    return supabase_request("GET", path) or []
+    attempts = supabase_request("GET", path) or []
+
+    # Biology and other exam platforms may use the separate student-results project.
+    if secondary_supabase_configured():
+        try:
+            secondary_path = (
+                "exam_attempts?select=student_name,exam_id,score,max_score,submitted_at"
+                "&order=submitted_at.desc&limit=500"
+            )
+            if exam_id:
+                secondary_path += "&exam_id=eq." + urllib.parse.quote(exam_id, safe="")
+            secondary_rows = secondary_supabase_request(secondary_path)
+            exam_rows = secondary_supabase_request("exams?select=id,title")
+            titles = {str(row["id"]): row["title"] for row in exam_rows}
+            for row in secondary_rows:
+                maximum = float(row.get("max_score") or 0)
+                score = float(row.get("score") or 0)
+                percentage = (score / maximum * 100) if maximum > 0 else 0
+                attempts.append({
+                    "student_name": row.get("student_name"),
+                    "user_id": row.get("student_id"),
+                    "exam_id": row.get("exam_id"),
+                    "exam_title": titles.get(str(row.get("exam_id")), "امتحان"),
+                    "score": score,
+                    "total_questions": maximum,
+                    "percentage": percentage,
+                    "submitted_at": row.get("submitted_at"),
+                })
+        except Exception:
+            log.exception("Could not load attempts from the secondary exam database")
+    return attempts
 
 def _student_key(row):
     # Exam attempts may share a platform-level user_id; rank students by the
@@ -249,12 +294,27 @@ def leaderboard_text(exam_id=None):
 
 def leaderboard_keyboard():
     rows = [[InlineKeyboardButton("🌟 المتصدرون العامون", callback_data="lb:all")]]
+    exams = []
     try:
-        exams = supabase_request("GET", "exams?select=id,title&is_published=eq.true&order=created_at.desc") or []
-        for exam in exams[:12]:
-            rows.append([InlineKeyboardButton("🏅 " + exam["title"][:45], callback_data="lb:exam:" + exam["id"])])
+        exams.extend(supabase_request("GET", "exams?select=id,title&is_published=eq.true&order=created_at.desc") or [])
     except Exception:
-        log.exception("Could not load exam list for leaderboard")
+        log.exception("Could not load primary exam list for leaderboard")
+    if secondary_supabase_configured():
+        try:
+            exams.extend(secondary_supabase_request(
+                "exams?select=id,title&is_published=eq.true&order=created_at.desc"
+            ) or [])
+        except Exception:
+            log.exception("Could not load secondary exam list for leaderboard")
+    seen = set()
+    for exam in exams:
+        exam_id = str(exam.get("id") or "")
+        if not exam_id or exam_id in seen:
+            continue
+        seen.add(exam_id)
+        rows.append([InlineKeyboardButton("🏅 " + exam["title"][:45], callback_data="lb:exam:" + exam_id)])
+        if len(seen) >= 12:
+            break
     rows.append([InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
