@@ -420,19 +420,35 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not supabase_configured():
                 await q.edit_message_text("إدارة الروابط تحتاج إكمال ربط قاعدة البيانات في Render.", reply_markup=back_keyboard("admin:home"))
                 return
-            rows = [[InlineKeyboardButton(sem, callback_data="manage:sem:" + sem)] for sem in LIBRARY]
+            semesters = list(LIBRARY.keys())
+            context.user_data["admin_semesters"] = semesters
+            rows = [[InlineKeyboardButton(sem, callback_data=f"manage:semidx:{i}")] for i, sem in enumerate(semesters)]
             rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home")])
             await q.edit_message_text("🔗 اختر السمستر لإدارة امتحاناته:", reply_markup=InlineKeyboardMarkup(rows))
             return
-        if data.startswith("manage:sem:"):
-            sem = data[len("manage:sem:"):]
-            subjects = LIBRARY.get(sem, {})
-            rows = [[InlineKeyboardButton(sub, callback_data="manage:sub:" + sem + ":" + sub)] for sub in subjects]
+        if data.startswith("manage:semidx:"):
+            index = int(data.rsplit(":", 1)[1])
+            semesters = context.user_data.get("admin_semesters", list(LIBRARY.keys()))
+            if index < 0 or index >= len(semesters):
+                await q.edit_message_text("انتهت صلاحية القائمة. افتح إدارة الروابط من جديد.", reply_markup=back_keyboard("admin:links"))
+                return
+            sem = semesters[index]
+            context.user_data["manage_semester"] = sem
+            subjects = list(LIBRARY.get(sem, {}).keys())
+            context.user_data["admin_subjects"] = subjects
+            rows = [[InlineKeyboardButton(sub, callback_data=f"manage:subidx:{i}")] for i, sub in enumerate(subjects)]
             rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="admin:links")])
             await q.edit_message_text("اختر المادة:", reply_markup=InlineKeyboardMarkup(rows))
             return
-        if data.startswith("manage:sub:"):
-            _, _, sem, subject = data.split(":", 3)
+        if data.startswith("manage:subidx:"):
+            index = int(data.rsplit(":", 1)[1])
+            subjects = context.user_data.get("admin_subjects", [])
+            if index < 0 or index >= len(subjects):
+                await q.edit_message_text("انتهت صلاحية القائمة. افتح إدارة الروابط من جديد.", reply_markup=back_keyboard("admin:links"))
+                return
+            sem = context.user_data.get("manage_semester")
+            subject = subjects[index]
+            context.user_data["manage_subject"] = subject
             encoded_sem = urllib.parse.quote(sem, safe="")
             encoded_sub = urllib.parse.quote(subject, safe="")
             links = await asyncio.to_thread(
@@ -444,12 +460,16 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for link in links or []:
                 rows.append([InlineKeyboardButton("✏️ " + link["title"][:35], callback_data="manage:edit:" + link["id"])])
                 rows.append([InlineKeyboardButton("🗑 حذف: " + link["title"][:30], callback_data="manage:delete:" + link["id"])])
-            rows.append([InlineKeyboardButton("➕ إضافة امتحان", callback_data="manage:add:" + sem + ":" + subject)])
-            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="manage:sem:" + sem)])
+            rows.append([InlineKeyboardButton("➕ إضافة امتحان", callback_data="manage:add")])
+            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="manage:semidx:" + str(list(LIBRARY.keys()).index(sem)))])
             await q.edit_message_text("📚 " + subject + "\nاختر امتحاناً لتعديل رابطه أو حذفه:", reply_markup=InlineKeyboardMarkup(rows))
             return
-        if data.startswith("manage:add:"):
-            _, _, sem, subject = data.split(":", 3)
+        if data == "manage:add":
+            sem = context.user_data.get("manage_semester")
+            subject = context.user_data.get("manage_subject")
+            if not sem or not subject:
+                await q.message.reply_text("افتح إدارة الروابط واختر السمستر والمادة أولاً.")
+                return
             context.user_data["admin_state"] = {"step": "add_title", "semester": sem, "subject": subject}
             await q.message.reply_text("أرسل اسم الامتحان الجديد:")
             return
