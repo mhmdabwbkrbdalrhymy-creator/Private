@@ -31,7 +31,7 @@ def supabase_request(method, path, payload=None, count=False):
         headers["Prefer"] = "count=exact"
         headers["Range"] = "0-0"
     elif method == "POST":
-        headers["Prefer"] = "return=minimal"
+        headers["Prefer"] = "resolution=merge-duplicates,return=minimal"
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(request, timeout=15) as response:
