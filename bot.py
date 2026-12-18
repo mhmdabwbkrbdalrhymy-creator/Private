@@ -59,6 +59,7 @@ def supabase_request(method, path, payload=None, count=False):
 # Existing semesters, subjects, exam names and published links are preserved.
 LIBRARY = {
     "Semester One": {
+        "Examination VIP": [],
         "Biology 🧬": [
             {"title": "Characteristics of Living Things", "url": "https://roaring-tulumba-8cc23a.netlify.app/"},
             {"title": "Classification of Living Organisms", "url": "https://funny-fox-3d6230.netlify.app/"},
