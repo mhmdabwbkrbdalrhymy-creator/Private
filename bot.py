@@ -266,13 +266,8 @@ def leaderboard_text(exam_id=None):
     return "\n".join(lines)
 
 def leaderboard_keyboard():
-    # Show only the published Islamic Studies exam from the primary database.
-    exam_id = "26113c1a-244b-4abb-94c5-5e3883c51f36"
-    rows = [[InlineKeyboardButton(
-        "📖 الدراسات الإسلامية",
-        callback_data="lb:exam:" + exam_id
-    )]]
-    rows.append([InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")])
+    # Keep the leaderboard empty until the administrator explicitly adds a new exam.
+    rows = [[InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")]]
     return InlineKeyboardMarkup(rows)
 
 def is_admin(user_id):
@@ -394,7 +389,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(about, reply_markup=back_keyboard("home"))
         return
     if data == "lb:choose":
-        await q.edit_message_text("🏆 اختر لوحة المتصدرين:", reply_markup=leaderboard_keyboard())
+        await q.edit_message_text("🏆 لا توجد لوحات متصدرين مضافة حالياً.", reply_markup=leaderboard_keyboard())
         return
     if data == "lb:all":
         try:
@@ -447,7 +442,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await q.edit_message_text("تعذّر تحميل الإحصائيات. راجع إعدادات قاعدة البيانات.", reply_markup=back_keyboard("admin:home"))
             return
         if data == "admin:leaderboard":
-            await q.edit_message_text("🏆 لوحة المتصدرين:", reply_markup=leaderboard_keyboard())
+            await q.edit_message_text("🏆 لا توجد لوحات متصدرين مضافة حالياً.", reply_markup=leaderboard_keyboard())
             return
         if data == "admin:links":
             if not supabase_configured():
