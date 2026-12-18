@@ -230,7 +230,8 @@ def leaderboard_text(exam_id=None):
         for row in rows:
             key = _student_key(row)
             pct = float(row.get("percentage") or 0)
-            if key not in best or pct > float(best[key].get("percentage") or 0):
+            # Keep each student's LOWEST recorded attempt, not their latest or best.
+            if key not in best or pct < float(best[key].get("percentage") or 0):
                 best[key] = row
         ranked = sorted(best.values(), key=lambda r: (float(r.get("percentage") or 0), int(r.get("score") or 0)), reverse=True)
         title = ranked[0].get("exam_title", "الامتحان") if ranked else "الامتحان"
