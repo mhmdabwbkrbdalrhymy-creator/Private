@@ -204,43 +204,15 @@ def secondary_supabase_request(path):
     return json.loads(body) if body else []
 
 def get_attempts(exam_id=None):
+    # The leaderboard is intentionally limited to the Islamic Studies exam
+    # in the primary OAU database. Do not mix attempts from other projects.
     path = (
         "exam_attempts?select=student_name,user_id,exam_id,exam_title,score,"
         "total_questions,percentage,submitted_at&order=percentage.desc&limit=500"
     )
     if exam_id:
         path += "&exam_id=eq." + urllib.parse.quote(exam_id, safe="")
-    attempts = supabase_request("GET", path) or []
-
-    # Biology and other exam platforms may use the separate student-results project.
-    if secondary_supabase_configured():
-        try:
-            secondary_path = (
-                "exam_attempts?select=student_name,exam_id,score,max_score,submitted_at"
-                "&order=submitted_at.desc&limit=500"
-            )
-            if exam_id:
-                secondary_path += "&exam_id=eq." + urllib.parse.quote(exam_id, safe="")
-            secondary_rows = secondary_supabase_request(secondary_path)
-            exam_rows = secondary_supabase_request("exams?select=id,title")
-            titles = {str(row["id"]): row["title"] for row in exam_rows}
-            for row in secondary_rows:
-                maximum = float(row.get("max_score") or 0)
-                score = float(row.get("score") or 0)
-                percentage = (score / maximum * 100) if maximum > 0 else 0
-                attempts.append({
-                    "student_name": row.get("student_name"),
-                    "user_id": row.get("student_id"),
-                    "exam_id": row.get("exam_id"),
-                    "exam_title": titles.get(str(row.get("exam_id")), "امتحان"),
-                    "score": score,
-                    "total_questions": maximum,
-                    "percentage": percentage,
-                    "submitted_at": row.get("submitted_at"),
-                })
-        except Exception:
-            log.exception("Could not load attempts from the secondary exam database")
-    return attempts
+    return supabase_request("GET", path) or []
 
 def _student_key(row):
     # Exam attempts may share a platform-level user_id; rank students by the
@@ -263,7 +235,7 @@ def leaderboard_text(exam_id=None):
         ranked = sorted(best.values(), key=lambda r: (float(r.get("percentage") or 0), int(r.get("score") or 0)), reverse=True)
         title = ranked[0].get("exam_title", "الامتحان") if ranked else "الامتحان"
         lines = [f"🏆 المتصدرون – {title}", ""]
-        for i, row in enumerate(ranked[:10], 1):
+        for i, row in enumerate(ranked[:20], 1):
             medal = ["🥇", "🥈", "🥉"][i-1] if i <= 3 else f"{i}."
             lines.append(f"{medal} {row['student_name']} — {row.get('score', 0)}/{row.get('total_questions', 0)} ({float(row.get('percentage') or 0):.0f}%)")
         return "\n".join(lines)
@@ -293,28 +265,12 @@ def leaderboard_text(exam_id=None):
     return "\n".join(lines)
 
 def leaderboard_keyboard():
-    rows = [[InlineKeyboardButton("🌟 المتصدرون العامون", callback_data="lb:all")]]
-    exams = []
-    try:
-        exams.extend(supabase_request("GET", "exams?select=id,title&is_published=eq.true&order=created_at.desc") or [])
-    except Exception:
-        log.exception("Could not load primary exam list for leaderboard")
-    if secondary_supabase_configured():
-        try:
-            exams.extend(secondary_supabase_request(
-                "exams?select=id,title&is_published=eq.true&order=created_at.desc"
-            ) or [])
-        except Exception:
-            log.exception("Could not load secondary exam list for leaderboard")
-    seen = set()
-    for exam in exams:
-        exam_id = str(exam.get("id") or "")
-        if not exam_id or exam_id in seen:
-            continue
-        seen.add(exam_id)
-        rows.append([InlineKeyboardButton("🏅 " + exam["title"][:45], callback_data="lb:exam:" + exam_id)])
-        if len(seen) >= 12:
-            break
+    # Show only the published Islamic Studies exam from the primary database.
+    exam_id = "26113c1a-244b-4abb-94c5-5e3883c51f36"
+    rows = [[InlineKeyboardButton(
+        "📖 الدراسات الإسلامية",
+        callback_data="lb:exam:" + exam_id
+    )]]
     rows.append([InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
