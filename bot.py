@@ -7,15 +7,16 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+from telegram.ext import (
+    Application, CommandHandler, CallbackQueryHandler, ContextTypes,
+    MessageHandler, filters,
+)
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nervity")
 
-
 def supabase_configured():
     return bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
-
 
 def supabase_request(method, path, payload=None, count=False):
     base_url = os.environ["SUPABASE_URL"].rstrip("/")
@@ -30,56 +31,18 @@ def supabase_request(method, path, payload=None, count=False):
         headers["Prefer"] = "count=exact"
         headers["Range"] = "0-0"
     elif method == "POST":
-        headers["Prefer"] = "resolution=merge-duplicates,return=minimal"
-
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        headers["Prefer"] = "return=minimal"
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=12) as response:
+    with urllib.request.urlopen(request, timeout=15) as response:
         content_range = response.headers.get("Content-Range", "")
         body = response.read().decode("utf-8")
     if count:
         total = content_range.rsplit("/", 1)[-1]
         return int(total) if total.isdigit() else 0
-    return body
+    return json.loads(body) if body else None
 
-
-def save_bot_user(user):
-    if not supabase_configured():
-        log.warning("User tracking is disabled: Supabase environment variables are missing.")
-        return
-    payload = {
-        "telegram_user_id": user.id,
-        "username": user.username,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
-        "last_seen_at": datetime.now(timezone.utc).isoformat(),
-    }
-    path = "bot_users?on_conflict=telegram_user_id"
-    supabase_request("POST", path, payload=payload)
-
-
-def get_bot_stats():
-    now = datetime.now(timezone.utc)
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    week = now - timedelta(days=7)
-    month = now - timedelta(days=30)
-
-    def count_since(moment=None):
-        path = "bot_users?select=telegram_user_id"
-        if moment:
-            value = urllib.parse.quote(moment.isoformat(), safe=":")
-            path += f"&first_seen_at=gte.{value}"
-        return supabase_request("GET", path, count=True)
-
-    return {
-        "total": count_since(),
-        "today": count_since(today),
-        "week": count_since(week),
-        "month": count_since(month),
-    }
-
-
-# Add exams here using their original title and published URL.
+# Existing semesters, subjects, exam names and published links are preserved.
 LIBRARY = {
     "Semester One": {
         "Biology 🧬": [
@@ -133,58 +96,250 @@ LIBRARY = {
     "Semester Six": {},
 }
 
-WELCOME = "مرحباً بك في منصة نيرفتي 🌿\\nاختر الـ Semester الذي تريد الدخول إليه:"
+WELCOME = (
+    "🌿 NERVITY EXAMS 🌿\n"
+    "جامعة أم درمان الأهلية – كلية الطب\n\n"
+    "مرحباً بك في منصتك التعليمية.\n"
+    "اختر الـ Semester الذي تريد الدخول إليه:"
+)
 
+def save_bot_user(user):
+    if not supabase_configured():
+        return
+    payload = {
+        "telegram_user_id": user.id,
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "last_seen_at": datetime.now(timezone.utc).isoformat(),
+    }
+    supabase_request("POST", "bot_users?on_conflict=telegram_user_id", payload=payload)
 
-def semesters_keyboard():
-    rows = [[InlineKeyboardButton(name, callback_data=f"sem:{name}")] for name in LIBRARY]
-    rows.append([InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")])
+def ensure_seeded_links():
+    if not supabase_configured():
+        return
+    existing = supabase_request("GET", "bot_exam_links?select=id&limit=1")
+    if existing:
+        return
+    seed = []
+    for semester, subjects in LIBRARY.items():
+        for subject, items in subjects.items():
+            for index, item in enumerate(items):
+                seed.append({
+                    "semester": semester, "subject": subject,
+                    "title": item["title"], "exam_url": item["url"],
+                    "sort_order": index, "is_active": True,
+                })
+    if seed:
+        supabase_request("POST", "bot_exam_links", payload=seed)
+        log.info("Seeded %s existing exam links into the bot database", len(seed))
+
+def get_library():
+    if not supabase_configured():
+        return LIBRARY
+    try:
+        rows = supabase_request(
+            "GET",
+            "bot_exam_links?select=semester,subject,title,exam_url&is_active=eq.true&order=sort_order.asc,created_at.asc",
+        ) or []
+        if not rows:
+            return LIBRARY
+        result = {sem: {sub: [] for sub in subjects} for sem, subjects in LIBRARY.items()}
+        for row in rows:
+            sem, sub = row["semester"], row["subject"]
+            if sem in result and sub in result[sem]:
+                result[sem][sub].append({"title": row["title"], "url": row["exam_url"]})
+        return result
+    except Exception:
+        log.exception("Could not load exam links; using the preserved built-in menu")
+        return LIBRARY
+
+def get_bot_stats():
+    now = datetime.now(timezone.utc)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week = now - timedelta(days=7)
+    month = now - timedelta(days=30)
+
+    def count_since(moment=None):
+        path = "bot_users?select=telegram_user_id"
+        if moment:
+            value = urllib.parse.quote(moment.isoformat(), safe=":")
+            path += f"&last_seen_at=gte.{value}"
+        return supabase_request("GET", path, count=True)
+
+    return {
+        "total": supabase_request("GET", "bot_users?select=telegram_user_id", count=True),
+        "today": count_since(today),
+        "week": count_since(week),
+        "month": count_since(month),
+    }
+
+def get_attempts(exam_id=None):
+    path = (
+        "exam_attempts?select=student_name,user_id,exam_id,exam_title,score,"
+        "total_questions,percentage,submitted_at&order=percentage.desc&limit=500"
+    )
+    if exam_id:
+        path += "&exam_id=eq." + urllib.parse.quote(exam_id, safe="")
+    return supabase_request("GET", path) or []
+
+def _student_key(row):
+    return str(row.get("user_id") or row.get("student_name") or "").strip().casefold()
+
+def leaderboard_text(exam_id=None):
+    rows = get_attempts(exam_id)
+    rows = [r for r in rows if r.get("student_name") and _student_key(r)]
+    if not rows:
+        return "🏆 لا توجد نتائج امتحانات مسجلة حتى الآن."
+
+    best = {}
+    if exam_id:
+        for row in rows:
+            key = _student_key(row)
+            pct = float(row.get("percentage") or 0)
+            if key not in best or pct > float(best[key].get("percentage") or 0):
+                best[key] = row
+        ranked = sorted(best.values(), key=lambda r: (float(r.get("percentage") or 0), int(r.get("score") or 0)), reverse=True)
+        title = ranked[0].get("exam_title", "الامتحان") if ranked else "الامتحان"
+        lines = [f"🏆 المتصدرون – {title}", ""]
+        for i, row in enumerate(ranked[:10], 1):
+            medal = ["🥇", "🥈", "🥉"][i-1] if i <= 3 else f"{i}."
+            lines.append(f"{medal} {row['student_name']} — {row.get('score', 0)}/{row.get('total_questions', 0)} ({float(row.get('percentage') or 0):.0f}%)")
+        return "\n".join(lines)
+
+    # Overall board: keep each student's best attempt in each exam, then average those exam percentages.
+    per_student_exam = {}
+    for row in rows:
+        key = (_student_key(row), str(row.get("exam_id") or row.get("exam_title") or ""))
+        pct = float(row.get("percentage") or 0)
+        if key not in per_student_exam or pct > float(per_student_exam[key].get("percentage") or 0):
+            per_student_exam[key] = row
+    grouped = {}
+    for (student_key, _), row in per_student_exam.items():
+        grouped.setdefault(student_key, []).append(row)
+    ranked = []
+    for attempts in grouped.values():
+        average = sum(float(r.get("percentage") or 0) for r in attempts) / len(attempts)
+        ranked.append({
+            "name": attempts[0]["student_name"], "average": average,
+            "exam_count": len(attempts),
+        })
+    ranked.sort(key=lambda r: (r["average"], r["exam_count"]), reverse=True)
+    lines = ["🏆 المتصدرون العامون – Nervity Exams", "الترتيب حسب متوسط أفضل نتيجة في كل امتحان", ""]
+    for i, row in enumerate(ranked[:10], 1):
+        medal = ["🥇", "🥈", "🥉"][i-1] if i <= 3 else f"{i}."
+        lines.append(f"{medal} {row['name']} — متوسط {row['average']:.0f}% ({row['exam_count']} امتحان)")
+    return "\n".join(lines)
+
+def leaderboard_keyboard():
+    rows = [[InlineKeyboardButton("🌟 المتصدرون العامون", callback_data="lb:all")]]
+    try:
+        exams = supabase_request("GET", "exams?select=id,title&is_published=eq.true&order=created_at.desc") or []
+        for exam in exams[:12]:
+            rows.append([InlineKeyboardButton("🏅 " + exam["title"][:45], callback_data="lb:exam:" + exam["id"])])
+    except Exception:
+        log.exception("Could not load exam list for leaderboard")
+    rows.append([InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
+def is_admin(user_id):
+    admin_id = os.getenv("ADMIN_TELEGRAM_ID", "")
+    return bool(admin_id and str(user_id) == admin_id)
+
+def semesters_keyboard(user_id=None):
+    library = get_library()
+    rows = [[InlineKeyboardButton(name, callback_data=f"sem:{name}")] for name in library]
+    rows.append([InlineKeyboardButton("🏆 لوحة المتصدرين", callback_data="lb:choose")])
+    rows.append([InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")])
+    if user_id and is_admin(user_id):
+        rows.append([InlineKeyboardButton("⚙️ إدارة المنصة", callback_data="admin:home")])
+    return InlineKeyboardMarkup(rows)
 
 def back_keyboard(target="home"):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
-
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await asyncio.to_thread(save_bot_user, update.effective_user)
     except Exception:
-        log.exception("Could not register bot user in Supabase")
-    await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard())
+        log.exception("Could not register bot user")
+    await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard(update.effective_user.id))
     about_keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("ℹ️ نبذة عن البوت", callback_data="about:bot")]])
     await update.message.reply_text("للتعرّف على البوت:", reply_markup=about_keyboard)
 
-
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    admin_id = os.getenv("ADMIN_TELEGRAM_ID")
-    if not admin_id or str(update.effective_user.id) != admin_id:
+    if not is_admin(update.effective_user.id):
         await update.message.reply_text("عذراً، هذا الأمر مخصص لإدارة البوت فقط.")
         return
     if not supabase_configured():
-        await update.message.reply_text("إحصائيات المستخدمين غير مفعّلة بعد. راجع إعدادات قاعدة البيانات.")
+        await update.message.reply_text("قاعدة البيانات تحتاج مفتاح الربط السري في إعدادات Render لتفعيل الإحصائيات.")
         return
     try:
         data = await asyncio.to_thread(get_bot_stats)
         message = (
-            "📊 إحصائيات Nervity Exams Bot\\n\\n"
-            f"👥 إجمالي المستخدمين: {data['total']}\\n"
-            f"🆕 المستخدمون اليوم: {data['today']}\\n"
-            f"📅 آخر 7 أيام: {data['week']}\\n"
+            "📊 إحصائيات Nervity Exams\n\n"
+            f"👥 إجمالي المستخدمين: {data['total']}\n"
+            f"🟢 النشطون اليوم: {data['today']}\n"
+            f"📅 آخر 7 أيام: {data['week']}\n"
             f"🗓 آخر 30 يوماً: {data['month']}"
         )
         await update.message.reply_text(message)
     except Exception:
         log.exception("Could not fetch bot statistics")
-        await update.message.reply_text("تعذّر جلب الإحصائيات حالياً. تحقق من إعدادات Supabase في Render.")
+        await update.message.reply_text("تعذّر جلب الإحصائيات حالياً. تحقق من ربط قاعدة البيانات.")
 
+async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("عذراً، هذه اللوحة مخصصة لإدارة البوت فقط.")
+        return
+    await update.message.reply_text(
+        "⚙️ لوحة إدارة Nervity Exams\nاختر الخدمة المطلوبة:",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("📊 إحصائيات المستخدمين", callback_data="admin:stats")],
+            [InlineKeyboardButton("🔗 إدارة روابط الامتحانات", callback_data="admin:links")],
+            [InlineKeyboardButton("🏆 لوحة المتصدرين", callback_data="admin:leaderboard")],
+        ]),
+    )
+
+async def notify_new_exam(context, semester, subject, title, url):
+    if not supabase_configured():
+        return
+    try:
+        users = supabase_request("GET", "bot_users?select=telegram_user_id&limit=10000") or []
+        message = (
+            "📢 امتحان جديد متاح في Nervity Exams!\n\n"
+            f"📚 السمستر: {semester}\n"
+            f"🧪 المادة: {subject}\n"
+            f"📝 الامتحان: {title}\n\n"
+            "بالتوفيق لجميع الطلاب 💚"
+        )
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("🚀 دخول الامتحان", url=url)]])
+        sent = 0
+        for user in users:
+            try:
+                await context.bot.send_message(
+                    chat_id=int(user["telegram_user_id"]), text=message,
+                    reply_markup=markup,
+                )
+                sent += 1
+                await asyncio.sleep(0.04)
+            except Exception as exc:
+                log.info("Could not notify Telegram user %s: %s", user.get("telegram_user_id"), exc)
+        log.info("New exam notification sent to %s users", sent)
+    except Exception:
+        log.exception("Could not send new exam notifications")
 
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     data = q.data
+    try:
+        await asyncio.to_thread(save_bot_user, q.from_user)
+    except Exception:
+        log.exception("Could not update bot user activity")
+
     if data == "home":
-        await q.edit_message_text(WELCOME, reply_markup=semesters_keyboard())
+        await q.edit_message_text(WELCOME, reply_markup=semesters_keyboard(q.from_user.id))
         return
     if data == "about:bot":
         about = (
@@ -205,9 +360,138 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         await q.edit_message_text(about, reply_markup=back_keyboard("home"))
         return
+    if data == "lb:choose":
+        await q.edit_message_text("🏆 اختر لوحة المتصدرين:", reply_markup=leaderboard_keyboard())
+        return
+    if data == "lb:all":
+        try:
+            text = await asyncio.to_thread(leaderboard_text)
+            await q.edit_message_text(text, reply_markup=leaderboard_keyboard())
+        except Exception:
+            log.exception("Could not build overall leaderboard")
+            await q.edit_message_text("تعذّر تحميل لوحة المتصدرين حالياً.", reply_markup=back_keyboard("home"))
+        return
+    if data.startswith("lb:exam:"):
+        exam_id = data.split(":", 2)[2]
+        try:
+            text = await asyncio.to_thread(leaderboard_text, exam_id)
+            await q.edit_message_text(text, reply_markup=leaderboard_keyboard())
+        except Exception:
+            log.exception("Could not build exam leaderboard")
+            await q.edit_message_text("تعذّر تحميل نتائج هذا الامتحان حالياً.", reply_markup=back_keyboard("home"))
+        return
+
+    if data.startswith("admin:") or data.startswith("manage:"):
+        if not is_admin(q.from_user.id):
+            await q.answer("هذه الخدمة مخصصة للإدارة فقط.", show_alert=True)
+            return
+        if data == "admin:home":
+            await q.edit_message_text(
+                "⚙️ لوحة إدارة Nervity Exams\nاختر الخدمة المطلوبة:",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("📊 إحصائيات المستخدمين", callback_data="admin:stats")],
+                    [InlineKeyboardButton("🔗 إدارة روابط الامتحانات", callback_data="admin:links")],
+                    [InlineKeyboardButton("🏆 لوحة المتصدرين", callback_data="admin:leaderboard")],
+                ]),
+            )
+            return
+        if data == "admin:stats":
+            if not supabase_configured():
+                await q.edit_message_text("قاعدة البيانات تحتاج مفتاح الربط السري في إعدادات Render لتفعيل الإحصائيات.", reply_markup=back_keyboard("admin:home"))
+                return
+            try:
+                s = await asyncio.to_thread(get_bot_stats)
+                msg = (
+                    "📊 إحصائيات Nervity Exams\n\n"
+                    f"👥 إجمالي المستخدمين: {s['total']}\n"
+                    f"🟢 النشطون اليوم: {s['today']}\n"
+                    f"📅 آخر 7 أيام: {s['week']}\n"
+                    f"🗓 آخر 30 يوماً: {s['month']}"
+                )
+                await q.edit_message_text(msg, reply_markup=back_keyboard("admin:home"))
+            except Exception:
+                log.exception("Admin stats failed")
+                await q.edit_message_text("تعذّر تحميل الإحصائيات. راجع إعدادات قاعدة البيانات.", reply_markup=back_keyboard("admin:home"))
+            return
+        if data == "admin:leaderboard":
+            await q.edit_message_text("🏆 لوحة المتصدرين:", reply_markup=leaderboard_keyboard())
+            return
+        if data == "admin:links":
+            if not supabase_configured():
+                await q.edit_message_text("إدارة الروابط تحتاج إكمال ربط قاعدة البيانات في Render.", reply_markup=back_keyboard("admin:home"))
+                return
+            rows = [[InlineKeyboardButton(sem, callback_data="manage:sem:" + sem)] for sem in LIBRARY]
+            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home")])
+            await q.edit_message_text("🔗 اختر السمستر لإدارة امتحاناته:", reply_markup=InlineKeyboardMarkup(rows))
+            return
+        if data.startswith("manage:sem:"):
+            sem = data[len("manage:sem:"):]
+            subjects = LIBRARY.get(sem, {})
+            rows = [[InlineKeyboardButton(sub, callback_data="manage:sub:" + sem + ":" + sub)] for sub in subjects]
+            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="admin:links")])
+            await q.edit_message_text("اختر المادة:", reply_markup=InlineKeyboardMarkup(rows))
+            return
+        if data.startswith("manage:sub:"):
+            _, _, sem, subject = data.split(":", 3)
+            encoded_sem = urllib.parse.quote(sem, safe="")
+            encoded_sub = urllib.parse.quote(subject, safe="")
+            links = await asyncio.to_thread(
+                supabase_request, "GET",
+                "bot_exam_links?select=id,title,exam_url&is_active=eq.true&semester=eq." + encoded_sem +
+                "&subject=eq." + encoded_sub + "&order=sort_order.asc,created_at.asc"
+            )
+            rows = []
+            for link in links or []:
+                rows.append([InlineKeyboardButton("✏️ " + link["title"][:35], callback_data="manage:edit:" + link["id"])])
+                rows.append([InlineKeyboardButton("🗑 حذف: " + link["title"][:30], callback_data="manage:delete:" + link["id"])])
+            rows.append([InlineKeyboardButton("➕ إضافة امتحان", callback_data="manage:add:" + sem + ":" + subject)])
+            rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="manage:sem:" + sem)])
+            await q.edit_message_text("📚 " + subject + "\nاختر امتحاناً لتعديل رابطه أو حذفه:", reply_markup=InlineKeyboardMarkup(rows))
+            return
+        if data.startswith("manage:add:"):
+            _, _, sem, subject = data.split(":", 3)
+            context.user_data["admin_state"] = {"step": "add_title", "semester": sem, "subject": subject}
+            await q.message.reply_text("أرسل اسم الامتحان الجديد:")
+            return
+        if data.startswith("manage:edit:"):
+            link_id = data.split(":", 2)[2]
+            rows = await asyncio.to_thread(
+                supabase_request, "GET",
+                "bot_exam_links?select=id,title,exam_url,semester,subject&id=eq." + urllib.parse.quote(link_id, safe="")
+            )
+            if not rows:
+                await q.message.reply_text("لم أجد هذا الامتحان في قاعدة البيانات.")
+                return
+            row = rows[0]
+            context.user_data["admin_state"] = {"step": "edit_url", "id": link_id}
+            await q.message.reply_text("أرسل الرابط الجديد للامتحان:\n" + row["title"])
+            return
+        if data.startswith("manage:delete:"):
+            link_id = data.split(":", 2)[2]
+            await q.edit_message_text(
+                "هل تريد حذف رابط هذا الامتحان من قائمة البوت؟",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("نعم، احذف", callback_data="manage:delete_yes:" + link_id)],
+                    [InlineKeyboardButton("إلغاء", callback_data="manage:cancel")],
+                ]),
+            )
+            return
+        if data.startswith("manage:delete_yes:"):
+            link_id = data.split(":", 2)[2]
+            await asyncio.to_thread(
+                supabase_request, "DELETE",
+                "bot_exam_links?id=eq." + urllib.parse.quote(link_id, safe="")
+            )
+            await q.edit_message_text("تم حذف رابط الامتحان من قائمة البوت.", reply_markup=back_keyboard("admin:links"))
+            return
+        if data == "manage:cancel":
+            context.user_data.pop("admin_state", None)
+            await q.edit_message_text("تم إلغاء العملية.", reply_markup=back_keyboard("admin:links"))
+            return
+
     if data.startswith("sem:"):
         semester = data[4:]
-        subjects = LIBRARY.get(semester, {})
+        subjects = get_library().get(semester, {})
         if not subjects:
             if semester in {"Semester Two", "Semester Three", "Semester Four", "Semester Five", "Semester Six"}:
                 message = (
@@ -221,7 +505,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 await q.edit_message_text(message, reply_markup=back_keyboard("home"))
             else:
-                await q.edit_message_text(f"{semester}\\nلا توجد مواد مضافة حالياً.", reply_markup=back_keyboard("home"))
+                await q.edit_message_text(f"{semester}\nلا توجد مواد مضافة حالياً.", reply_markup=back_keyboard("home"))
             return
         keyboard = [[InlineKeyboardButton(subject, callback_data=f"sub:{semester}:{subject}")] for subject in subjects]
         keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
@@ -229,14 +513,62 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data.startswith("sub:"):
         _, semester, subject = data.split(":", 2)
-        items = LIBRARY.get(semester, {}).get(subject, [])
+        items = get_library().get(semester, {}).get(subject, [])
         if not items:
-            await q.edit_message_text(subject + "\\nلا توجد ملفات مضافة حالياً.", reply_markup=back_keyboard(f"sem:{semester}"))
+            await q.edit_message_text(subject + "\nلا توجد ملفات مضافة حالياً.", reply_markup=back_keyboard(f"sem:{semester}"))
             return
         keyboard = [[InlineKeyboardButton(item["title"], url=item["url"])] for item in items if item.get("url")]
         keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
         await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
 
+async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    state = context.user_data.get("admin_state")
+    if not state:
+        return
+    if not is_admin(update.effective_user.id):
+        context.user_data.pop("admin_state", None)
+        return
+    value = (update.message.text or "").strip()
+    step = state.get("step")
+    if step == "add_title":
+        if not value:
+            await update.message.reply_text("اسم الامتحان لا يمكن أن يكون فارغاً. أرسل الاسم مرة أخرى:")
+            return
+        state["title"] = value
+        state["step"] = "add_url"
+        await update.message.reply_text("أرسل رابط الامتحان (يبدأ بـ https://):")
+        return
+    if step in {"add_url", "edit_url"}:
+        parsed = urllib.parse.urlparse(value)
+        if parsed.scheme != "https" or not parsed.netloc:
+            await update.message.reply_text("الرابط غير صحيح. أرسل رابطاً كاملاً يبدأ بـ https://")
+            return
+        try:
+            if step == "add_url":
+                sem, subject = state["semester"], state["subject"]
+                count = await asyncio.to_thread(
+                    supabase_request, "GET",
+                    "bot_exam_links?select=id&semester=eq." + urllib.parse.quote(sem, safe="") +
+                    "&subject=eq." + urllib.parse.quote(subject, safe="")
+                )
+                await asyncio.to_thread(
+                    supabase_request, "POST", "bot_exam_links",
+                    {"semester": sem, "subject": subject, "title": state["title"],
+                     "exam_url": value, "sort_order": len(count or []), "is_active": True}
+                )
+                await update.message.reply_text("✅ تمت إضافة الامتحان بنجاح. سأرسل إشعاراً للطلاب.")
+                await notify_new_exam(context, sem, subject, state["title"], value)
+            else:
+                await asyncio.to_thread(
+                    supabase_request, "PATCH",
+                    "bot_exam_links?id=eq." + urllib.parse.quote(state["id"], safe=""),
+                    {"exam_url": value, "updated_at": datetime.now(timezone.utc).isoformat()}
+                )
+                await update.message.reply_text("✅ تم تحديث رابط الامتحان بنجاح.")
+        except Exception:
+            log.exception("Could not save admin exam link")
+            await update.message.reply_text("تعذّر حفظ التغيير. تأكد من اتصال قاعدة البيانات.")
+        context.user_data.pop("admin_state", None)
 
 def main():
     token = os.getenv("BOT_TOKEN")
@@ -245,11 +577,18 @@ def main():
     host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
     if not host:
         raise RuntimeError("Missing RENDER_EXTERNAL_HOSTNAME")
+    if supabase_configured():
+        try:
+            ensure_seeded_links()
+        except Exception:
+            log.exception("Could not seed exam links; built-in menu remains available")
     app = Application.builder().token(token).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
+    app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, admin_text_input))
     app.add_handler(CallbackQueryHandler(menu))
-    log.info("Starting Nervity bot webhook")
+    log.info("Starting Nervity Exams bot webhook")
     app.run_webhook(
         listen="0.0.0.0",
         port=int(os.getenv("PORT", "10000")),
@@ -257,7 +596,6 @@ def main():
         webhook_url=f"https://{host}/{token}",
         drop_pending_updates=True,
     )
-
 
 if __name__ == "__main__":
     main()
