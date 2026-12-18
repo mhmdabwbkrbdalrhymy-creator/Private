@@ -7,6 +7,8 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import BadRequest
+
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler, ContextTypes,
     MessageHandler, filters,
@@ -16,6 +18,16 @@ logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("telegram").setLevel(logging.WARNING)
 log = logging.getLogger("nervity")
+
+async def safe_edit_message_text(query, text, reply_markup=None):
+    """Avoid treating Telegram's harmless 'message is not modified' response as a failure."""
+    try:
+        await query.edit_message_text(text, reply_markup=reply_markup)
+    except BadRequest as exc:
+        if "Message is not modified" in str(exc):
+            log.debug("Skipped unchanged Telegram message edit")
+            return
+        raise
 
 def supabase_configured():
     return bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
@@ -368,19 +380,19 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "lb:all":
         try:
             text = await asyncio.to_thread(leaderboard_text)
-            await q.edit_message_text(text, reply_markup=leaderboard_keyboard())
+            await safe_edit_message_text(q, text, reply_markup=leaderboard_keyboard())
         except Exception:
             log.exception("Could not build overall leaderboard")
-            await q.edit_message_text("تعذّر تحميل لوحة المتصدرين حالياً.", reply_markup=back_keyboard("home"))
+            await safe_edit_message_text(q, "تعذّر تحميل لوحة المتصدرين حالياً.", reply_markup=back_keyboard("home"))
         return
     if data.startswith("lb:exam:"):
         exam_id = data.split(":", 2)[2]
         try:
             text = await asyncio.to_thread(leaderboard_text, exam_id)
-            await q.edit_message_text(text, reply_markup=leaderboard_keyboard())
+            await safe_edit_message_text(q, text, reply_markup=leaderboard_keyboard())
         except Exception:
             log.exception("Could not build exam leaderboard")
-            await q.edit_message_text("تعذّر تحميل نتائج هذا الامتحان حالياً.", reply_markup=back_keyboard("home"))
+            await safe_edit_message_text(q, "تعذّر تحميل نتائج هذا الامتحان حالياً.", reply_markup=back_keyboard("home"))
         return
 
     if data.startswith("admin:") or data.startswith("manage:"):
