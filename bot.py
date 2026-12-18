@@ -198,7 +198,9 @@ def get_attempts(exam_id=None):
     return supabase_request("GET", path) or []
 
 def _student_key(row):
-    return str(row.get("user_id") or row.get("student_name") or "").strip().casefold()
+    # Exam attempts may share a platform-level user_id; rank students by the
+    # name entered for each attempt, falling back to user_id only when unnamed.
+    return str(row.get("student_name") or row.get("user_id") or "").strip().casefold()
 
 def leaderboard_text(exam_id=None):
     rows = get_attempts(exam_id)
