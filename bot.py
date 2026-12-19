@@ -15,6 +15,13 @@ from telegram.ext import (
     MessageHandler, filters,
 )
 
+from http import HTTPStatus
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
+from starlette.routing import Route
+import uvicorn
+
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("telegram").setLevel(logging.WARNING)
@@ -629,37 +636,74 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("تعذّر حفظ التغيير. تأكد من اتصال قاعدة البيانات.")
         context.user_data.pop("admin_state", None)
 
-def main():
+async def telegram_webhook(request: Request) -> Response:
+    """Receive Telegram updates and pass them to python-telegram-bot."""
+    try:
+        payload = await request.json()
+    except ValueError:
+        return PlainTextResponse("Invalid Telegram update", status_code=HTTPStatus.BAD_REQUEST)
+
+    await application.update_queue.put(
+        Update.de_json(data=payload, bot=application.bot)
+    )
+    return Response(status_code=HTTPStatus.OK)
+
+
+async def healthz(_: Request) -> PlainTextResponse:
+    """Return a unique marker only when the bot application and web server are running."""
+    return PlainTextResponse("NERVITY_BOT_OK", status_code=HTTPStatus.OK)
+
+
+async def main():
     token = os.getenv("BOT_TOKEN")
     if not token:
         raise RuntimeError("Missing BOT_TOKEN environment variable")
     host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
     if not host:
         raise RuntimeError("Missing RENDER_EXTERNAL_HOSTNAME")
+
     if supabase_configured():
         try:
             ensure_seeded_links()
         except Exception:
             log.exception("Could not seed exam links; built-in menu remains available")
+
     request = HTTPXRequest(connection_pool_size=20, connect_timeout=30, read_timeout=30, write_timeout=30, pool_timeout=30)
-    app = Application.builder().token(token).request(request).build()
+    app = Application.builder().token(token).updater(None).request(request).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, admin_text_input))
     app.add_handler(CallbackQueryHandler(menu))
+
     async def log_unhandled_error(update, context):
         log.error("Unhandled Telegram update error", exc_info=context.error)
+
     app.add_error_handler(log_unhandled_error)
-    log.info("Starting Nervity Exams bot webhook")
-    app.run_webhook(
-        listen="0.0.0.0",
-        port=int(os.getenv("PORT", "10000")),
-        url_path=token,
-        webhook_url=f"https://{host}/{token}",
-        bootstrap_retries=-1,
-        drop_pending_updates=False,
+
+    web_app = Starlette(routes=[
+        Route("/healthz", healthz, methods=["GET"]),
+        Route(f"/{token}", telegram_webhook, methods=["POST"]),
+    ])
+    port = int(os.getenv("PORT", "10000"))
+    webserver = uvicorn.Server(
+        uvicorn.Config(web_app, host="0.0.0.0", port=port, log_level="info")
     )
 
+    log.info("Starting Nervity Exams bot with Telegram webhook and /healthz endpoint")
+    async with app:
+        # Keep the existing Telegram webhook URL path unchanged.
+        await app.bot.set_webhook(
+            url=f"https://{host}/{token}",
+            allowed_updates=Update.ALL_TYPES,
+            drop_pending_updates=False,
+        )
+        await app.start()
+        try:
+            await webserver.serve()
+        finally:
+            await app.stop()
+
+
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
