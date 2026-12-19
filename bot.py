@@ -27,6 +27,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("telegram").setLevel(logging.WARNING)
 log = logging.getLogger("nervity")
 
+# Shared with the custom ASGI webhook route.
+application = None
+
 async def safe_edit_message_text(query, text, reply_markup=None):
     """Avoid treating Telegram's harmless 'message is not modified' response as a failure."""
     try:
@@ -655,6 +658,7 @@ async def healthz(_: Request) -> PlainTextResponse:
 
 
 async def main():
+    global application
     token = os.getenv("BOT_TOKEN")
     if not token:
         raise RuntimeError("Missing BOT_TOKEN environment variable")
@@ -670,6 +674,7 @@ async def main():
 
     request = HTTPXRequest(connection_pool_size=20, connect_timeout=30, read_timeout=30, write_timeout=30, pool_timeout=30)
     app = Application.builder().token(token).updater(None).request(request).build()
+    application = app
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("admin", admin_command))
