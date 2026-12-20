@@ -640,7 +640,7 @@ async def gemini_reply(user_text: str, history: list):
 
     contents = [
         {"role": item["role"], "parts": [{"text": item["text"]}]}
-        for item in history[-12:]
+        for item in history[-4:]
     ]
     contents.append({"role": "user", "parts": [{"text": user_text}]})
     payload = {
@@ -653,10 +653,11 @@ async def gemini_reply(user_text: str, history: list):
             )
         }]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 350, "thinkingConfig": {"thinkingLevel": "LOW"}}
+        "generationConfig": {"maxOutputTokens": 220, "thinkingConfig": {"thinkingLevel": "LOW"}}
     }
 
-    models = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
+    # Use the model that has succeeded in production; avoid the slow timeout-prone fallback.
+    models = ("gemini-3.5-flash-lite",)
     last_error = "unknown"
     for model in models:
         for attempt in range(1):
@@ -667,7 +668,7 @@ async def gemini_reply(user_text: str, history: list):
                     headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                     method="POST",
                 )
-                with urllib.request.urlopen(request, timeout=25) as response:
+                with urllib.request.urlopen(request, timeout=12) as response:
                     return json.loads(response.read().decode("utf-8"))
 
             try:
