@@ -278,9 +278,26 @@ def leaderboard_text(exam_id=None):
     return "\n".join(lines)
 
 def leaderboard_keyboard():
-    # Keep the leaderboard empty until the administrator explicitly adds a new exam.
-    rows = [[InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")]]
+    rows = [[InlineKeyboardButton("⬅️ رجوع للوحات المتصدرين", callback_data="lb:choose")]]
     return InlineKeyboardMarkup(rows)
+
+def leaderboard_list_keyboard():
+    rows = [
+        [InlineKeyboardButton("🧬 Biology – المتصدرون", callback_data="lb:biology")],
+        [InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="home")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+BIOLOGY_LEADERBOARD = (
+    "🏆🌿 قائمة المتصدرين حالياً – امتحان Biology 🧬\n\n"
+    "نبارك للطلاب المتفوقين في امتحان البيولوجي (100 سؤال)، ونحيّي اجتهادهم وتميّزهم 👏❤️\n\n"
+    "🥇 المركز الأول: راضية أحمد دفع الله — 98/100\n\n"
+    "🥈 المركز الثاني: المهند عوض شيخ إدريس الأمين — 94/100\n\n"
+    "🥉 المركز الثالث: عبدالمحمود علي حامد — 94/100\n\n"
+    "━━━━━━━━━━━━━━\n\n"
+    "❤️ ألف مبروك لأبطالنا، ومنها للأعلى دائماً. وحظاً أوفر لبقية الدكاترة! 🔥\n\n"
+    "Nervity Exams | كلية الطب – جامعة أم درمان الأهلية"
+)
 
 def is_admin(user_id):
     admin_id = os.getenv("ADMIN_TELEGRAM_ID", "")
@@ -410,7 +427,10 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(about, reply_markup=back_keyboard("home"))
         return
     if data == "lb:choose":
-        await q.edit_message_text("🏆 لا توجد لوحات متصدرين مضافة حالياً.", reply_markup=leaderboard_keyboard())
+        await q.edit_message_text("🏆 لوحات المتصدرين المتاحة حالياً:\nاختر الامتحان:", reply_markup=leaderboard_list_keyboard())
+        return
+    if data == "lb:biology":
+        await q.edit_message_text(BIOLOGY_LEADERBOARD, reply_markup=leaderboard_keyboard())
         return
     if data == "lb:all":
         try:
@@ -463,7 +483,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await q.edit_message_text("تعذّر تحميل الإحصائيات. راجع إعدادات قاعدة البيانات.", reply_markup=back_keyboard("admin:home"))
             return
         if data == "admin:leaderboard":
-            await q.edit_message_text("🏆 لا توجد لوحات متصدرين مضافة حالياً.", reply_markup=leaderboard_keyboard())
+            await q.edit_message_text("🏆 إدارة لوحات المتصدرين:\nاختر اللوحة لعرضها:", reply_markup=leaderboard_list_keyboard())
             return
         if data == "admin:links":
             if not supabase_configured():
