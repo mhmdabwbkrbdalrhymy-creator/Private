@@ -3,6 +3,7 @@ import logging
 import asyncio
 import json
 import urllib.request
+import urllib.error
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
@@ -631,6 +632,50 @@ def is_missing_exam_question(text):
     asks_about_availability = any(term in t for term in availability_terms)
     return has_exam_topic and asks_about_availability
 
+async def gemini_reply(user_text: str, history: list):
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return "خدمة الرد الذكي غير مفعّلة حالياً. جرّب لاحقاً."
+    contents = [
+        {"role": item["role"], "parts": [{"text": item["text"]}]}
+        for item in history[-12:]
+    ]
+    contents.append({"role": "user", "parts": [{"text": user_text}]})
+    payload = {
+        "systemInstruction": {"parts": [{
+            "text": (
+                "أنت مساعد تعليمي ودود داخل بوت Nervity Exams لطلاب الطب. "
+                "أجب بالعربية الواضحة وافهم اللهجة السودانية ورد بها طبيعياً. "
+                "اشرح ببساطة وباختصار. لا تخترع روابط أو مواعيد امتحانات أو معلومات عن مكتبة البوت. "
+                "في الأسئلة الطبية الشخصية أو الطارئة، وضّح أنك لا تستبدل الطبيب ووجّه لطلب الرعاية المناسبة."
+            )
+        }]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.7, "maxOutputTokens": 700}
+    }
+    def send_request():
+        request = urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=35) as response:
+            return json.loads(response.read().decode("utf-8"))
+    try:
+        result = await asyncio.to_thread(send_request)
+        answer = result["candidates"][0]["content"]["parts"][0]["text"].strip()
+        return answer[:3900] if answer else "ما قدرت أجهز رد واضح. جرّب تسألني بطريقة تانية."
+    except urllib.error.HTTPError as exc:
+        log.warning("Gemini API returned HTTP %s", exc.code)
+        if exc.code == 429:
+            return "الضغط على خدمة الذكاء الاصطناعي عالي حالياً 😅 جرّب بعد شوية."
+        return "حصلت مشكلة مؤقتة في خدمة الرد الذكي. جرّب بعد شوية."
+    except Exception:
+        log.exception("Gemini request failed")
+        return "الاتصال بخدمة الرد الذكي ما اكتمل. جرّب بعد شوية."
+
+
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
     if not state:
@@ -665,7 +710,7 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "يا أخوي أنا بوت امتحانات، ما بوت ونسـة! 😂 "
                     "دوس /start قبل ما أعمل ليك بلوك من الخيال 🤣🤖"
                 )
-            else:
+            elif count == 5:
                 reply = (
                     "يا زولي إنت بقيت من عائلة البوت خلاص! شكلك دايرني أفتح ليك فرع خاص للونسة! 🤣😂\n\n"
                     "يا حبيبنا، لو عندك مشكلة أو محتاج مساعدة أو إرشاد، أنا رفعت الراية البيضاء 🏳️😂\n\n"
@@ -673,6 +718,14 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "📲 0900994353\n\n"
                     "بس بالله ما تقول ليهو: «البوت ما برد علي»… أنا ذاتي شاهد على إصرارك! 🤣🤖"
                 )
+            else:
+                history = context.user_data.setdefault("ai_history", [])
+                answer = await gemini_reply(update.message.text.strip(), history)
+                history.append({"role": "user", "text": update.message.text.strip()})
+                history.append({"role": "model", "text": answer})
+                context.user_data["ai_history"] = history[-12:]
+                await update.message.reply_text(answer)
+                return
         if update.message:
             await update.message.reply_text(reply)
         return
