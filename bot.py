@@ -653,59 +653,58 @@ async def gemini_reply(user_text: str, history: list):
             )
         }]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 220, "thinkingConfig": {"thinkingLevel": "LOW"}}
+        "generationConfig": {"maxOutputTokens": 220, "thinkingConfig": {"thinkingLevel": "MINIMAL"}}
     }
 
-    # Use the model that has succeeded in production; avoid the slow timeout-prone fallback.
-    models = ("gemini-3.5-flash-lite",)
+    # Race two supported lightweight models: return the first successful answer.
+    models = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+
+    async def request_model(model):
+        def send_request():
+            request = urllib.request.Request(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=9) as response:
+                return json.loads(response.read().decode("utf-8"))
+
+        result = await asyncio.to_thread(send_request)
+        candidates = result.get("candidates") or []
+        if not candidates:
+            raise RuntimeError(f"{model}: empty candidates")
+        parts = candidates[0].get("content", {}).get("parts", [])
+        answer = "".join(part.get("text", "") for part in parts).strip()
+        if not answer:
+            raise RuntimeError(f"{model}: empty text")
+        return model, answer[:3900]
+
+    tasks = {asyncio.create_task(request_model(model)): model for model in models}
     last_error = "unknown"
-    for model in models:
-        for attempt in range(1):
-            def send_request():
-                request = urllib.request.Request(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                    method="POST",
-                )
-                with urllib.request.urlopen(request, timeout=12) as response:
-                    return json.loads(response.read().decode("utf-8"))
-
-            try:
-                result = await asyncio.to_thread(send_request)
-                candidates = result.get("candidates") or []
-                if not candidates:
-                    last_error = f"{model}: empty candidates"
-                    log.warning("Gemini %s returned no candidates: %s", model, str(result)[:800])
-                    break
-                parts = candidates[0].get("content", {}).get("parts", [])
-                answer = "".join(part.get("text", "") for part in parts).strip()
-                if answer:
-                    log.info("Gemini reply succeeded using %s", model)
-                    return answer[:3900]
-                last_error = f"{model}: empty text"
-                log.warning("Gemini %s returned empty text", model)
-                break
-            except urllib.error.HTTPError as exc:
-                details = exc.read().decode("utf-8", errors="replace")[:1200]
-                last_error = f"HTTP {exc.code}"
-                log.warning("Gemini %s HTTP %s (attempt %s): %s", model, exc.code, attempt + 1, details)
-                if exc.code not in (429, 500, 502, 503, 504):
-                    break
-                if attempt == 0:
-                    await asyncio.sleep(2)
-            except (TimeoutError, urllib.error.URLError) as exc:
-                last_error = type(exc).__name__
-                log.warning("Gemini %s connection issue (attempt %s): %s", model, attempt + 1, str(exc)[:500])
-                if attempt == 0:
-                    await asyncio.sleep(2)
-            except Exception:
-                last_error = "unexpected error"
-                log.exception("Unexpected Gemini error with %s", model)
-                break
-
-    log.error("All Gemini attempts failed; last error: %s", last_error)
-    return "خدمة الذكاء الاصطناعي عليها ضغط مؤقت من Google حالياً. جرّب بعد دقيقة، ولو استمرت المشكلة حأراجع الاتصال."
+    try:
+        while tasks:
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                model = tasks.pop(task)
+                try:
+                    winner, answer = task.result()
+                    log.info("Gemini reply succeeded using %s", winner)
+                    for other in pending:
+                        other.cancel()
+                    return answer
+                except urllib.error.HTTPError as exc:
+                    details = exc.read().decode("utf-8", errors="replace")[:500]
+                    last_error = f"HTTP {exc.code}"
+                    log.warning("Gemini %s HTTP %s: %s", model, exc.code, details)
+                except Exception as exc:
+                    last_error = type(exc).__name__
+                    log.warning("Gemini %s failed: %s", model, str(exc)[:300])
+        log.error("All Gemini models failed: %s", last_error)
+        return "الاتصال بخدمة الذكاء الاصطناعي متعذّر حالياً. أرسل رسالتك مرة ثانية بعد لحظات."
+    finally:
+        for task in tasks:
+            task.cancel()
 
 
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
