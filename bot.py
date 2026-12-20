@@ -592,9 +592,36 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
         await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
 
+def is_missing_exam_question(text):
+    t = " ".join((text or "").casefold().replace("؟", " ").replace("?", " ").split())
+    exam_terms = (
+        "امتحان", "امتحانات", "الامتحان", "الامتحانات", "اختبار", "اختبارات",
+        "الشيت", "شيت", "sheet", "exam", "exams", "الإنجليزي", "الانجليزي",
+        "الإنجليزية", "الانجليزية", "english", "الكيمياء", "كيمياء",
+        "الأحياء", "الاحياء", "biology", "chemistry", "الفيزياء", "فيزياء",
+        "physics", "ict", "الحاسوب", "حاسوب", "الإحصاء", "الاحصاء"
+    )
+    availability_terms = (
+        "وين", "فين", "متى", "امتى", "لسه", "لِسّه", "ما نزل", "ما نزلت",
+        "منزل", "نزل", "نزلت", "اتنزل", "اترفع", "اتنشر", "ما ظهر",
+        "ما ظاهرة", "ما ظاهر", "ما لقي", "مش لاقي", "باقي", "الجديد",
+        "جديد", "متين", "حنزل", "حتنزل", "موجود", "متوفر", "ظهر"
+    )
+    has_exam_topic = any(term in t for term in exam_terms)
+    asks_about_availability = any(term in t for term in availability_terms)
+    return has_exam_topic and asks_about_availability
+
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
-    if not state:
+    if not state and update.message and is_missing_exam_question(update.message.text):
+        reply = (
+            "😂 يا حبيبنا، الامتحانات دي ما هاربة منك، بس لسه ما نزلت!\\n\\n"
+            "أدينا فرصة نجهزها ليك ونقدمها في أحلى صورة 📚🔥\\n\\n"
+            "أول ما تنزل حتلقاها في منصة Nervity Exams، بس خليك قريب وما تعمل لينا فيها مفتش امتحانات كل خمس دقائق 😂❤️\\n\\n"
+            "بالتوفيق يا دكتور المستقبل ❤️🩺"
+        )
+        await update.message.reply_text(reply)
+        return
         # Reply differently to the first and second (and later) non-/start messages.
         count = context.user_data.get("non_start_message_count", 0) + 1
         context.user_data["non_start_message_count"] = count
