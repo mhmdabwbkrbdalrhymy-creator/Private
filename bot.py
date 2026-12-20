@@ -783,6 +783,14 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not transcript:
                 await pending.edit_text("ما قدرت أتعرف على الكلام في التسجيل. جرّب ترسله أوضح أو اكتب رسالتك.")
                 return
+            if is_missing_exam_question(transcript):
+                await pending.edit_text(
+                    "😂 يا حبيبنا، الامتحانات دي ما هاربة منك، بس لسه ما نزلت!\\n\\n"
+                    "أدينا فرصة نجهزها ليك ونقدمها في أحلى صورة 📚🔥\\n\\n"
+                    "أول ما تنزل حتلقاها في منصة Nervity Exams، بس خليك قريب وما تعمل لينا فيها مفتش امتحانات كل خمس دقائق 😂❤️\\n\\n"
+                    "بالتوفيق يا دكتور المستقبل ❤️🩺"
+                )
+                return
             history = context.user_data.setdefault("ai_history", [])
             answer = await gemini_reply(transcript, history)
             history.append({"role": "user", "text": transcript})
