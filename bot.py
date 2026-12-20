@@ -653,13 +653,13 @@ async def gemini_reply(user_text: str, history: list):
             )
         }]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 700}
+        "generationConfig": {"maxOutputTokens": 350, "thinkingConfig": {"thinkingLevel": "LOW"}}
     }
 
-    models = ("gemini-3.8-flash", "gemini-3.7-flash")
+    models = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
     last_error = "unknown"
     for model in models:
-        for attempt in range(2):
+        for attempt in range(1):
             def send_request():
                 request = urllib.request.Request(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -667,7 +667,7 @@ async def gemini_reply(user_text: str, history: list):
                     headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                     method="POST",
                 )
-                with urllib.request.urlopen(request, timeout=45) as response:
+                with urllib.request.urlopen(request, timeout=25) as response:
                     return json.loads(response.read().decode("utf-8"))
 
             try:
@@ -751,11 +751,17 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             else:
                 history = context.user_data.setdefault("ai_history", [])
+                # Acknowledge immediately so the student knows the bot received the message.
+                pending = await update.message.reply_text("🤖 وصل سؤالك! جاري تجهيز الرد...")
+                await context.bot.send_chat_action(
+                    chat_id=update.effective_chat.id,
+                    action="typing",
+                )
                 answer = await gemini_reply(update.message.text.strip(), history)
                 history.append({"role": "user", "text": update.message.text.strip()})
                 history.append({"role": "model", "text": answer})
                 context.user_data["ai_history"] = history[-12:]
-                await update.message.reply_text(answer)
+                await pending.edit_text(answer)
                 return
         if update.message:
             await update.message.reply_text(reply)
