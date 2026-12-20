@@ -1,4 +1,5 @@
 import os
+import base64
 import logging
 import asyncio
 import json
@@ -632,7 +633,7 @@ def is_missing_exam_question(text):
     asks_about_availability = any(term in t for term in availability_terms)
     return has_exam_topic and asks_about_availability
 
-async def gemini_reply(user_text: str, history: list):
+async def gemini_reply(user_text: str, history: list, audio_data: bytes = None, audio_mime_type: str = "audio/ogg"):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         log.error("GEMINI_API_KEY is missing")
@@ -642,7 +643,15 @@ async def gemini_reply(user_text: str, history: list):
         {"role": item["role"], "parts": [{"text": item["text"]}]}
         for item in history[-4:]
     ]
-    contents.append({"role": "user", "parts": [{"text": user_text}]})
+    user_parts = [{"text": user_text}]
+    if audio_data:
+        user_parts.append({
+            "inlineData": {
+                "mimeType": audio_mime_type or "audio/ogg",
+                "data": base64.b64encode(audio_data).decode("ascii"),
+            }
+        })
+    contents.append({"role": "user", "parts": user_parts})
     payload = {
         "systemInstruction": {"parts": [{
             "text": (
@@ -709,6 +718,33 @@ async def gemini_reply(user_text: str, history: list):
 
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
+    if not state and update.message and (update.message.voice or update.message.audio):
+        audio_message = update.message.voice or update.message.audio
+        try:
+            # Accept Telegram voice notes and ordinary audio files as spoken input.
+            telegram_file = await context.bot.get_file(audio_message.file_id)
+            audio_bytes = bytes(await telegram_file.download_as_bytearray())
+            mime_type = getattr(audio_message, "mime_type", None) or "audio/ogg"
+            history = context.user_data.setdefault("ai_history", [])
+            pending = await update.message.reply_text("🎙️ وصلتني رسالتك الصوتية، جاري الاستماع والرد...")
+            await context.bot.send_chat_action(
+                chat_id=update.effective_chat.id,
+                action="typing",
+            )
+            answer = await gemini_reply(
+                "استمع إلى التسجيل الصوتي وافهم كلام المستخدم باللهجة السودانية أو العربية. أجب مباشرة عن طلبه، وإذا كان الصوت غير واضح فاطلب منه إعادة التسجيل.",
+                history,
+                audio_data=audio_bytes,
+                audio_mime_type=mime_type,
+            )
+            history.append({"role": "user", "text": "[رسالة صوتية]"})
+            history.append({"role": "model", "text": answer})
+            context.user_data["ai_history"] = history[-12:]
+            await pending.edit_text(answer)
+        except Exception:
+            log.exception("Could not process Telegram voice/audio message")
+            await update.message.reply_text("ما قدرت أسمع التسجيل بوضوح حالياً. أرسل التسجيل مرة تانية أو اكتب رسالتك.")
+        return
     if not state:
         if update.message and is_missing_exam_question(update.message.text):
             reply = (
