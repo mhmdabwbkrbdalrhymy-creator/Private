@@ -1,5 +1,4 @@
 import os
-import base64
 import logging
 import asyncio
 import json
@@ -708,99 +707,8 @@ async def gemini_reply(user_text: str, history: list):
     return "خدمة الذكاء الاصطناعي عليها ضغط مؤقت من Google حالياً. جرّب بعد دقيقة، ولو استمرت المشكلة حأراجع الاتصال."
 
 
-async def gemini_transcribe_voice(audio_bytes: bytes, mime_type: str):
-    """Transcribe a Telegram voice note with Gemini; return the spoken words only."""
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        return None
-    payload = {
-        "contents": [{
-            "role": "user",
-            "parts": [
-                {"text": "حوّل التسجيل الصوتي إلى نص مكتوب كما قيل، باللهجة واللغة الأصلية. أعد النص المنطوق فقط دون إجابة أو تعليق."},
-                {"inline_data": {
-                    "mime_type": mime_type or "audio/ogg",
-                    "data": base64.b64encode(audio_bytes).decode("ascii"),
-                }},
-            ],
-        }],
-        "generationConfig": {"maxOutputTokens": 500, "thinkingConfig": {"thinkingLevel": "LOW"}},
-    }
-    for model in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
-        def send_request():
-            request = urllib.request.Request(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                method="POST",
-            )
-            with urllib.request.urlopen(request, timeout=40) as response:
-                return json.loads(response.read().decode("utf-8"))
-        try:
-            result = await asyncio.to_thread(send_request)
-            candidates = result.get("candidates") or []
-            if candidates:
-                parts = candidates[0].get("content", {}).get("parts", [])
-                transcript = "".join(part.get("text", "") for part in parts).strip()
-                if transcript:
-                    return transcript
-        except Exception:
-            log.exception("Gemini voice transcription failed with %s", model)
-    return None
-
-
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
-    if update.message and (update.message.voice or update.message.audio):
-        if state:
-            await update.message.reply_text("أكمل الخطوة الإدارية بإرسال النص المطلوب.")
-            return
-        count = context.user_data.get("non_start_message_count", 0) + 1
-        context.user_data["non_start_message_count"] = count
-        if count == 1:
-            await update.message.reply_text(
-                "يا زول، إنت معاق؟ 😂\\n\\n"
-                "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
-            )
-            return
-        if count == 2:
-            await update.message.reply_text(
-                "📞 لو محتاج تتواصل مع الإدارة بخصوص الامتحانات أو أي مشكلة إدارية، ده رقم الواتساب:\\n"
-                "0900994353🏴‍☠️\\n"
-                "لكن لو ما داير الإدارة، وعايزني أنا البوت أساعدك وأتكلم معاك، أرسل لي: «أنت محتاج شنو؟» 😎\\n"
-                "وحأرد عليك في الرسالة الجاية مباشرة. 🤖💚"
-            )
-            return
-        voice_obj = update.message.voice or update.message.audio
-        pending = await update.message.reply_text("🎙️ وصلني تسجيلك! جاري الاستماع وفهم كلامك...")
-        await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
-        try:
-            telegram_file = await context.bot.get_file(voice_obj.file_id)
-            audio_bytes = bytes(await telegram_file.download_as_bytearray())
-            transcript = await gemini_transcribe_voice(
-                audio_bytes, getattr(voice_obj, "mime_type", None) or "audio/ogg"
-            )
-            if not transcript:
-                await pending.edit_text("ما قدرت أتعرف على الكلام في التسجيل. جرّب ترسله أوضح أو اكتب رسالتك.")
-                return
-            if is_missing_exam_question(transcript):
-                await pending.edit_text(
-                    "😂 يا حبيبنا، الامتحانات دي ما هاربة منك، بس لسه ما نزلت!\\n\\n"
-                    "أدينا فرصة نجهزها ليك ونقدمها في أحلى صورة 📚🔥\\n\\n"
-                    "أول ما تنزل حتلقاها في منصة Nervity Exams، بس خليك قريب وما تعمل لينا فيها مفتش امتحانات كل خمس دقائق 😂❤️\\n\\n"
-                    "بالتوفيق يا دكتور المستقبل ❤️🩺"
-                )
-                return
-            history = context.user_data.setdefault("ai_history", [])
-            answer = await gemini_reply(transcript, history)
-            history.append({"role": "user", "text": transcript})
-            history.append({"role": "model", "text": answer})
-            context.user_data["ai_history"] = history[-12:]
-            await pending.edit_text(answer)
-        except Exception:
-            log.exception("Could not process Telegram voice message")
-            await pending.edit_text("حصلت مشكلة في معالجة التسجيل الصوتي. جرّب مرة تانية أو أرسل رسالتك كتابة.")
-        return
     if not state:
         if update.message and is_missing_exam_question(update.message.text):
             reply = (
