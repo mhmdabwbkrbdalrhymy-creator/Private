@@ -660,17 +660,21 @@ async def gemini_reply(user_text: str, history: list):
             headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             method="POST",
         )
-        with urllib.request.urlopen(request, timeout=35) as response:
+        with urllib.request.urlopen(request, timeout=90) as response:
             return json.loads(response.read().decode("utf-8"))
     try:
         result = await asyncio.to_thread(send_request)
         answer = result["candidates"][0]["content"]["parts"][0]["text"].strip()
         return answer[:3900] if answer else "ما قدرت أجهز رد واضح. جرّب تسألني بطريقة تانية."
     except urllib.error.HTTPError as exc:
-        log.warning("Gemini API returned HTTP %s", exc.code)
+        details = exc.read().decode("utf-8", errors="replace")[:1000]
+        log.warning("Gemini API HTTP %s: %s", exc.code, details)
         if exc.code == 429:
             return "الضغط على خدمة الذكاء الاصطناعي عالي حالياً 😅 جرّب بعد شوية."
         return "حصلت مشكلة مؤقتة في خدمة الرد الذكي. جرّب بعد شوية."
+    except TimeoutError:
+        log.warning("Gemini request timed out after 90 seconds")
+        return "خدمة الرد الذكي اتأخرت في الرد. جرّب ترسل سؤالك مرة تانية بعد شوية."
     except Exception:
         log.exception("Gemini request failed")
         return "الاتصال بخدمة الرد الذكي ما اكتمل. جرّب بعد شوية."
