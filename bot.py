@@ -305,6 +305,8 @@ async def save_user_in_background(user):
         log.exception("Could not register/update bot user in background")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Reset the non-/start reply sequence whenever the user opens the main menu.
+    context.user_data.pop("non_start_message_count", None)
     # Show the menu immediately, then wait for the database write to finish.
     # This avoids losing /start registrations in an un-awaited background task.
     await update.message.reply_text(WELCOME, reply_markup=semesters_keyboard(update.effective_user.id))
@@ -593,10 +595,20 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
     if not state:
-        await update.message.reply_text(
-            "يا زول، إنت معاق؟ 😂\n\n"
-            "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
-        )
+        # Reply differently to the first and second (and later) non-/start messages.
+        count = context.user_data.get("non_start_message_count", 0) + 1
+        context.user_data["non_start_message_count"] = count
+        if count == 1:
+            reply = (
+                "يا زول، إنت معاق؟ 😂\n\n"
+                "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
+            )
+        else:
+            reply = (
+                "ياخي إنت مصرّ ما تفهم؟ 😂😂\n"
+                "قلت ليك دوس /start يا زولي، ولا أجيب ليك زول يدوسها نيابةً عنك؟ 🤣🤖"
+            )
+        await update.message.reply_text(reply)
         return
     if not update.message.text:
         await update.message.reply_text("أرسل النص المطلوب لإكمال العملية الإدارية.")
