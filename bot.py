@@ -593,6 +593,13 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
     if not state:
+        await update.message.reply_text(
+            "يا زول، إنت معاق؟ 😂\n\n"
+            "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
+        )
+        return
+    if not update.message.text:
+        await update.message.reply_text("أرسل النص المطلوب لإكمال العملية الإدارية.")
         return
     if not is_admin(update.effective_user.id):
         context.user_data.pop("admin_state", None)
@@ -678,7 +685,7 @@ async def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("admin", admin_command))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, admin_text_input))
+    app.add_handler(MessageHandler(filters.ALL, admin_text_input))
     app.add_handler(CallbackQueryHandler(menu))
 
     async def log_unhandled_error(update, context):
