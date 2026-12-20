@@ -613,47 +613,48 @@ def is_missing_exam_question(text):
 
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     state = context.user_data.get("admin_state")
-    if not state and update.message and is_missing_exam_question(update.message.text):
-        reply = (
-            "😂 يا حبيبنا، الامتحانات دي ما هاربة منك، بس لسه ما نزلت!\\n\\n"
-            "أدينا فرصة نجهزها ليك ونقدمها في أحلى صورة 📚🔥\\n\\n"
-            "أول ما تنزل حتلقاها في منصة Nervity Exams، بس خليك قريب وما تعمل لينا فيها مفتش امتحانات كل خمس دقائق 😂❤️\\n\\n"
-            "بالتوفيق يا دكتور المستقبل ❤️🩺"
-        )
-        await update.message.reply_text(reply)
-        return
-        # Reply differently to the first and second (and later) non-/start messages.
-        count = context.user_data.get("non_start_message_count", 0) + 1
-        context.user_data["non_start_message_count"] = count
-        if count == 1:
+    if not state:
+        if update.message and is_missing_exam_question(update.message.text):
             reply = (
-                "يا زول، إنت معاق؟ 😂\n\n"
-                "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
-            )
-        elif count == 2:
-            reply = (
-                "ياخي إنت مصرّ ما تفهم؟ 😂😂\n"
-                "قلت ليك دوس /start يا زولي، ولا أجيب ليك زول يدوسها نيابةً عنك؟ 🤣🤖"
-            )
-        elif count == 3:
-            reply = (
-                "يا زولي إنت داير تصاحبني ولا شنو؟ 😂 خلاص البوت ما عنده ليك أي خدمة غير زر /start.. "
-                "دوسها وخلينا نبدأ يا أسطورة! 🤣🤖"
-            )
-        elif count == 4:
-            reply = (
-                "يا أخوي أنا بوت امتحانات، ما بوت ونسـة! 😂 "
-                "دوس /start قبل ما أعمل ليك بلوك من الخيال 🤣🤖"
+                "😂 يا حبيبنا، الامتحانات دي ما هاربة منك، بس لسه ما نزلت!\n\n"
+                "أدينا فرصة نجهزها ليك ونقدمها في أحلى صورة 📚🔥\n\n"
+                "أول ما تنزل حتلقاها في منصة Nervity Exams، بس خليك قريب وما تعمل لينا فيها مفتش امتحانات كل خمس دقائق 😂❤️\n\n"
+                "بالتوفيق يا دكتور المستقبل ❤️🩺"
             )
         else:
-            reply = (
-                "يا زولي إنت بقيت من عائلة البوت خلاص! شكلك دايرني أفتح ليك فرع خاص للونسة! 🤣😂\n\n"
-                "يا حبيبنا، لو عندك مشكلة أو محتاج مساعدة أو إرشاد، أنا رفعت الراية البيضاء 🏳️😂\n\n"
-                "اتواصل مع المدير مباشرة على الواتساب:\n"
-                "📲 0900994353\n\n"
-                "بس بالله ما تقول ليهو: «البوت ما برد علي»… أنا ذاتي شاهد على إصرارك! 🤣🤖"
-            )
-        await update.message.reply_text(reply)
+            # Preserve the existing five-message reply sequence for ordinary text.
+            count = context.user_data.get("non_start_message_count", 0) + 1
+            context.user_data["non_start_message_count"] = count
+            if count == 1:
+                reply = (
+                    "يا زول، إنت معاق؟ 😂\n\n"
+                    "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
+                )
+            elif count == 2:
+                reply = (
+                    "ياخي إنت مصرّ ما تفهم؟ 😂😂\n"
+                    "قلت ليك دوس /start يا زولي، ولا أجيب ليك زول يدوسها نيابةً عنك؟ 🤣🤖"
+                )
+            elif count == 3:
+                reply = (
+                    "يا زولي إنت داير تصاحبني ولا شنو؟ 😂 خلاص البوت ما عنده ليك أي خدمة غير زر /start.. "
+                    "دوسها وخلينا نبدأ يا أسطورة! 🤣🤖"
+                )
+            elif count == 4:
+                reply = (
+                    "يا أخوي أنا بوت امتحانات، ما بوت ونسـة! 😂 "
+                    "دوس /start قبل ما أعمل ليك بلوك من الخيال 🤣🤖"
+                )
+            else:
+                reply = (
+                    "يا زولي إنت بقيت من عائلة البوت خلاص! شكلك دايرني أفتح ليك فرع خاص للونسة! 🤣😂\n\n"
+                    "يا حبيبنا، لو عندك مشكلة أو محتاج مساعدة أو إرشاد، أنا رفعت الراية البيضاء 🏳️😂\n\n"
+                    "اتواصل مع المدير مباشرة على الواتساب:\n"
+                    "📲 0900994353\n\n"
+                    "بس بالله ما تقول ليهو: «البوت ما برد علي»… أنا ذاتي شاهد على إصرارك! 🤣🤖"
+                )
+        if update.message:
+            await update.message.reply_text(reply)
         return
     if not update.message.text:
         await update.message.reply_text("أرسل النص المطلوب لإكمال العملية الإدارية.")
