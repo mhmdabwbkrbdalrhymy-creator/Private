@@ -603,10 +603,15 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "يا زول، إنت معاق؟ 😂\n\n"
                 "دوس /start عشان أعرض ليك القائمة الرئيسية وتقدر تستمتع بخدمات البوت. 🤖"
             )
-        else:
+        elif count == 2:
             reply = (
                 "ياخي إنت مصرّ ما تفهم؟ 😂😂\n"
                 "قلت ليك دوس /start يا زولي، ولا أجيب ليك زول يدوسها نيابةً عنك؟ 🤣🤖"
+            )
+        else:
+            reply = (
+                "يا زولي إنت داير تصاحبني ولا شنو؟ 😂 خلاص البوت ما عنده ليك أي خدمة غير زر /start.. "
+                "دوسها وخلينا نبدأ يا أسطورة! 🤣🤖"
             )
         await update.message.reply_text(reply)
         return
