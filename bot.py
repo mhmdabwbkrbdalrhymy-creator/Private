@@ -593,7 +593,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data == "vip:images":
         await q.edit_message_text(
-            "📸 صور Exam in VIP\nاختر المادة:",
+            "🧬 Biology VIP",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🧬 Biology VIP", callback_data="vip:biology")],
                 [InlineKeyboardButton("⬅️ رجوع", callback_data="vip:home")],
