@@ -593,7 +593,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data == "vip:images":
         await q.edit_message_text(
-            "📸 صور Exam in VIP\\nاختر المادة:",
+            "📸 صور Exam in VIP\nاختر المادة:",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🧬 Biology VIP", callback_data="vip:biology")],
                 [InlineKeyboardButton("⬅️ رجوع", callback_data="vip:home")],
@@ -608,11 +608,11 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             if not rows:
                 await q.edit_message_text(
-                    "🧬 Biology VIP\\nلم تُرفع الصور بعد. ستظهر هنا بعد اكتمال رفع الملف من الإدارة.",
+                    "🧬 Biology VIP\nلم تُرفع الصور بعد. ستظهر هنا بعد اكتمال رفع الملف من الإدارة.",
                     reply_markup=back_keyboard("vip:images"),
                 )
                 return
-            await q.edit_message_text("🧬 Biology VIP\\nجاري إرسال صفحات الامتحان...")
+            await q.edit_message_text("🧬 Biology VIP\nجاري إرسال صفحات الامتحان...")
             total = len(rows)
             for row in rows:
                 await context.bot.send_photo(
