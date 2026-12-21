@@ -3,6 +3,8 @@ import base64
 import logging
 import asyncio
 import json
+import io
+import fitz
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -580,6 +582,58 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text("تم إلغاء العملية.", reply_markup=back_keyboard("admin:links"))
             return
 
+    if data == "vip:home":
+        await q.edit_message_text(
+            "📸 صور Exam in VIP",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:images")],
+                [InlineKeyboardButton("⬅️ رجوع", callback_data="sem:Semester One")],
+            ]),
+        )
+        return
+    if data == "vip:images":
+        await q.edit_message_text(
+            "📸 صور Exam in VIP\\nاختر المادة:",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🧬 Biology VIP", callback_data="vip:biology")],
+                [InlineKeyboardButton("⬅️ رجوع", callback_data="vip:home")],
+            ]),
+        )
+        return
+    if data == "vip:biology":
+        try:
+            rows = await asyncio.to_thread(
+                supabase_request, "GET",
+                "bot_vip_images?select=page_number,telegram_file_id&category=eq.Biology%20VIP&is_active=eq.true&order=page_number.asc",
+            )
+            if not rows:
+                await q.edit_message_text(
+                    "🧬 Biology VIP\\nلم تُرفع الصور بعد. ستظهر هنا بعد اكتمال رفع الملف من الإدارة.",
+                    reply_markup=back_keyboard("vip:images"),
+                )
+                return
+            await q.edit_message_text("🧬 Biology VIP\\nجاري إرسال صفحات الامتحان...")
+            total = len(rows)
+            for row in rows:
+                await context.bot.send_photo(
+                    chat_id=q.message.chat_id,
+                    photo=row["telegram_file_id"],
+                    caption=f"🧬 Biology VIP — الصفحة {row['page_number']} من {total}",
+                )
+            await context.bot.send_message(
+                chat_id=q.message.chat_id,
+                text="✅ انتهت صفحات Biology VIP.",
+                reply_markup=back_keyboard("vip:images"),
+            )
+        except Exception:
+            log.exception("Could not send Biology VIP images")
+            await context.bot.send_message(
+                chat_id=q.message.chat_id,
+                text="تعذّر إرسال الصور حالياً. أبلغ الإدارة.",
+                reply_markup=back_keyboard("vip:images"),
+            )
+        return
+
     if data.startswith("sem:"):
         semester = data[4:]
         library = await asyncio.to_thread(get_library)
@@ -605,6 +659,15 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data.startswith("sub:"):
         _, semester, subject = data.split(":", 2)
+        if semester == "Semester One" and subject == "Examination VIP":
+            await q.edit_message_text(
+                "Examination VIP",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:images")],
+                    [InlineKeyboardButton("⬅️ رجوع", callback_data="sem:Semester One")],
+                ]),
+            )
+            return
         library = await asyncio.to_thread(get_library)
         items = library.get(semester, {}).get(subject, [])
         if not items:
@@ -717,6 +780,44 @@ async def gemini_reply(user_text: str, history: list, audio_data: bytes = None, 
 
 
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.message and update.message.document and is_admin(update.effective_user.id):
+        document = update.message.document
+        if document.mime_type != "application/pdf" and not (document.file_name or "").lower().endswith(".pdf"):
+            await update.message.reply_text("أرسل ملف PDF فقط لرفع صور Biology VIP.")
+            return
+        if not supabase_configured():
+            await update.message.reply_text("رفع الصور يحتاج اتصال قاعدة البيانات في إعدادات Render.")
+            return
+        status = await update.message.reply_text("📄 استلمت ملف Biology VIP، جاري تحويل الصفحات ورفعها...")
+        try:
+            tg_file = await context.bot.get_file(document.file_id)
+            pdf_bytes = bytes(await tg_file.download_as_bytearray())
+            pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
+            uploaded = 0
+            for page_index, page in enumerate(pdf, start=1):
+                pix = page.get_pixmap(matrix=fitz.Matrix(1.7, 1.7), alpha=False)
+                image_bytes = pix.tobytes("jpeg")
+                photo_file = io.BytesIO(image_bytes)
+                photo_file.name = f"biology_vip_{page_index:02d}.jpg"
+                sent = await context.bot.send_photo(
+                    chat_id=update.effective_chat.id,
+                    photo=photo_file,
+                    caption=f"🧬 Biology VIP — الصفحة {page_index} من {len(pdf)}",
+                )
+                file_id = sent.photo[-1].file_id
+                await asyncio.to_thread(
+                    supabase_request, "POST",
+                    "bot_vip_images?on_conflict=category,page_number",
+                    {"category": "Biology VIP", "page_number": page_index,
+                     "telegram_file_id": file_id, "is_active": True},
+                )
+                uploaded += 1
+            await status.edit_text(f"✅ تم رفع {uploaded} صفحات إلى قسم Biology VIP. الصور أصبحت محفوظة وجاهزة للطلاب.")
+        except Exception:
+            log.exception("Could not process Biology VIP PDF upload")
+            await status.edit_text("❌ حصل خطأ أثناء تحويل أو حفظ الصور. راجع إعدادات البوت وقاعدة البيانات.")
+        return
+
     state = context.user_data.get("admin_state")
     if not state and update.message and (update.message.voice or update.message.audio):
         audio_message = update.message.voice or update.message.audio
