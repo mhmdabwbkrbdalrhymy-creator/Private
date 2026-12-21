@@ -659,21 +659,19 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data.startswith("sub:"):
         _, semester, subject = data.split(":", 2)
-        if semester == "Semester One" and subject == "Examination VIP":
-            await q.edit_message_text(
-                "Examination VIP",
-                reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:images")],
-                    [InlineKeyboardButton("⬅️ رجوع", callback_data="sem:Semester One")],
-                ]),
-            )
-            return
         library = await asyncio.to_thread(get_library)
         items = library.get(semester, {}).get(subject, [])
         if not items:
+            if semester == "Semester One" and subject == "Examination VIP":
+                keyboard = [[InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:home")]]
+                keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
+                await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
+                return
             await q.edit_message_text(subject + "\nلا توجد ملفات مضافة حالياً.", reply_markup=back_keyboard(f"sem:{semester}"))
             return
         keyboard = [[InlineKeyboardButton(item["title"], url=item["url"])] for item in items if item.get("url")]
+        if semester == "Semester One" and subject == "Examination VIP":
+            keyboard.append([InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:home")])
         keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
         await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
 
