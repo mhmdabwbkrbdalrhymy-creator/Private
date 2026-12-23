@@ -582,55 +582,37 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text("تم إلغاء العملية.", reply_markup=back_keyboard("admin:links"))
             return
 
-    if data == "vip:home":
-        await q.edit_message_text(
-            "📸 صور Exam in VIP",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:images")],
-                [InlineKeyboardButton("⬅️ رجوع", callback_data="sem:Semester One")],
-            ]),
-        )
-        return
-    if data == "vip:images":
-        await q.edit_message_text(
-            "🧬 Biology VIP",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🧬 Biology VIP", callback_data="vip:biology")],
-                [InlineKeyboardButton("⬅️ رجوع", callback_data="vip:home")],
-            ]),
-        )
-        return
-    if data == "vip:biology":
+    if data in {"vip:home", "vip:images"}:
         try:
             rows = await asyncio.to_thread(
                 supabase_request, "GET",
-                "bot_vip_images?select=page_number,telegram_file_id&category=eq.Biology%20VIP&is_active=eq.true&order=page_number.asc",
+                "bot_vip_images?select=page_number,telegram_file_id&category=eq.General%20VIP&is_active=eq.true&order=page_number.asc",
             )
             if not rows:
                 await q.edit_message_text(
-                    "🧬 Biology VIP\nلم تُرفع الصور بعد. ستظهر هنا بعد اكتمال رفع الملف من الإدارة.",
-                    reply_markup=back_keyboard("vip:images"),
+                    "📸 صور Exam VIP\nلا توجد صور مضافة حالياً. ستظهر هنا بعد رفع ملف PDF العام من الإدارة.",
+                    reply_markup=back_keyboard("sub:Semester One:Examination VIP"),
                 )
                 return
-            await q.edit_message_text("🧬 Biology VIP\nجاري إرسال صفحات الامتحان...")
+            await q.edit_message_text("📸 صور Exam VIP\nجاري إرسال صفحات الملف...")
             total = len(rows)
             for row in rows:
                 await context.bot.send_photo(
                     chat_id=q.message.chat_id,
                     photo=row["telegram_file_id"],
-                    caption=f"🧬 Biology VIP — الصفحة {row['page_number']} من {total}",
+                    caption=f"📸 Exam VIP — الصفحة {row['page_number']} من {total}",
                 )
             await context.bot.send_message(
                 chat_id=q.message.chat_id,
-                text="✅ انتهت صفحات Biology VIP.",
-                reply_markup=back_keyboard("vip:images"),
+                text="✅ انتهت صفحات Exam VIP.",
+                reply_markup=back_keyboard("sub:Semester One:Examination VIP"),
             )
         except Exception:
-            log.exception("Could not send Biology VIP images")
+            log.exception("Could not send Exam VIP images")
             await context.bot.send_message(
                 chat_id=q.message.chat_id,
                 text="تعذّر إرسال الصور حالياً. أبلغ الإدارة.",
-                reply_markup=back_keyboard("vip:images"),
+                reply_markup=back_keyboard("sub:Semester One:Examination VIP"),
             )
         return
 
@@ -663,7 +645,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         items = library.get(semester, {}).get(subject, [])
         if not items:
             if semester == "Semester One" and subject == "Examination VIP":
-                keyboard = [[InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:home")]]
+                keyboard = [[InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:images")]]
                 keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
                 await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
                 return
@@ -781,12 +763,12 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message and update.message.document and is_admin(update.effective_user.id):
         document = update.message.document
         if document.mime_type != "application/pdf" and not (document.file_name or "").lower().endswith(".pdf"):
-            await update.message.reply_text("أرسل ملف PDF فقط لرفع صور Biology VIP.")
+            await update.message.reply_text("أرسل ملف PDF فقط لرفع صور Exam VIP العامة.")
             return
         if not supabase_configured():
             await update.message.reply_text("رفع الصور يحتاج اتصال قاعدة البيانات في إعدادات Render.")
             return
-        status = await update.message.reply_text("📄 استلمت ملف Biology VIP، جاري تحويل الصفحات ورفعها...")
+        status = await update.message.reply_text("📄 استلمت ملف Exam VIP العام، جاري تحويل الصفحات ورفعها...")
         try:
             tg_file = await context.bot.get_file(document.file_id)
             pdf_bytes = bytes(await tg_file.download_as_bytearray())
@@ -796,23 +778,23 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 pix = page.get_pixmap(matrix=fitz.Matrix(1.7, 1.7), alpha=False)
                 image_bytes = pix.tobytes("jpeg")
                 photo_file = io.BytesIO(image_bytes)
-                photo_file.name = f"biology_vip_{page_index:02d}.jpg"
+                photo_file.name = f"exam_vip_{page_index:02d}.jpg"
                 sent = await context.bot.send_photo(
                     chat_id=update.effective_chat.id,
                     photo=photo_file,
-                    caption=f"🧬 Biology VIP — الصفحة {page_index} من {len(pdf)}",
+                    caption=f"📸 Exam VIP — الصفحة {page_index} من {len(pdf)}",
                 )
                 file_id = sent.photo[-1].file_id
                 await asyncio.to_thread(
                     supabase_request, "POST",
                     "bot_vip_images?on_conflict=category,page_number",
-                    {"category": "Biology VIP", "page_number": page_index,
+                    {"category": "General VIP", "page_number": page_index,
                      "telegram_file_id": file_id, "is_active": True},
                 )
                 uploaded += 1
-            await status.edit_text(f"✅ تم رفع {uploaded} صفحات إلى قسم Biology VIP. الصور أصبحت محفوظة وجاهزة للطلاب.")
+            await status.edit_text(f"✅ تم رفع {uploaded} صفحات إلى قسم Exam VIP العام. الصور أصبحت محفوظة وجاهزة للطلاب.")
         except Exception:
-            log.exception("Could not process Biology VIP PDF upload")
+            log.exception("Could not process Exam VIP PDF upload")
             await status.edit_text("❌ حصل خطأ أثناء تحويل أو حفظ الصور. راجع إعدادات البوت وقاعدة البيانات.")
         return
 
