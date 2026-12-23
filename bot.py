@@ -72,6 +72,13 @@ def supabase_request(method, path, payload=None, count=False):
     return json.loads(body) if body else None
 
 # Existing semesters, subjects, exam names and published links are preserved.
+VIP_CATEGORIES = [
+    ("🧬 Biology", "Biology"), ("⚗️ Chemistry", "Chemistry"),
+    ("🧪 Biochemistry", "Biochemistry"), ("📊 Statistics", "Statistics"),
+    ("⚛️ Physics", "Physics"), ("🩺 Medical Ethics", "Medical Ethics"),
+    ("📖 Islamic Studies", "Islamic Studies"),
+]
+
 LIBRARY = {
     "Semester One": {
         "Examination VIP": [],
@@ -319,6 +326,12 @@ def semesters_keyboard(user_id=None):
 def back_keyboard(target="home"):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
 
+def vip_categories_keyboard(prefix="vip:show:"):
+    rows = [[InlineKeyboardButton(label, callback_data=prefix + category)] for label, category in VIP_CATEGORIES]
+    rows.append([InlineKeyboardButton("📚 General VIP", callback_data="vip:images")])
+    rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="sub:Semester One:Examination VIP")])
+    return InlineKeyboardMarkup(rows)
+
 async def save_user_in_background(user):
     try:
         await asyncio.to_thread(save_bot_user, user)
@@ -360,6 +373,15 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         log.exception("Could not fetch bot statistics")
         await update.message.reply_text("تعذّر جلب الإحصائيات حالياً. تحقق من ربط قاعدة البيانات.")
 
+async def done_vip_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return
+    category = context.user_data.pop("vip_upload_category", None)
+    if category:
+        await update.message.reply_text(f"✅ انتهى رفع صور {category}.")
+    else:
+        await update.message.reply_text("لا توجد عملية رفع صور نشطة حالياً.")
+
 async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("عذراً، هذه اللوحة مخصصة لإدارة البوت فقط.")
@@ -370,6 +392,7 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("📊 إحصائيات المستخدمين", callback_data="admin:stats")],
             [InlineKeyboardButton("🔗 إدارة روابط الامتحانات", callback_data="admin:links")],
             [InlineKeyboardButton("🏆 لوحة المتصدرين", callback_data="admin:leaderboard")],
+            [InlineKeyboardButton("📸 إضافة صور VIP", callback_data="admin:vip_upload")],
         ]),
     )
 
@@ -465,6 +488,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     [InlineKeyboardButton("📊 إحصائيات المستخدمين", callback_data="admin:stats")],
                     [InlineKeyboardButton("🔗 إدارة روابط الامتحانات", callback_data="admin:links")],
                     [InlineKeyboardButton("🏆 لوحة المتصدرين", callback_data="admin:leaderboard")],
+                    [InlineKeyboardButton("📸 إضافة صور VIP", callback_data="admin:vip_upload")],
                 ]),
             )
             return
@@ -488,6 +512,12 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         if data == "admin:leaderboard":
             await q.edit_message_text("🏆 إدارة لوحات المتصدرين:\nاختر اللوحة لعرضها:", reply_markup=leaderboard_list_keyboard())
+            return
+        if data == "admin:vip_upload":
+            await q.edit_message_text(
+                "📸 اختر المادة التي تريد إضافة صورها. بعد الاختيار أرسل الصور واحدة واحدة:",
+                reply_markup=vip_categories_keyboard(prefix="vip:upload:"),
+            )
             return
         if data == "admin:links":
             if not supabase_configured():
@@ -582,37 +612,87 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text("تم إلغاء العملية.", reply_markup=back_keyboard("admin:links"))
             return
 
-    if data in {"vip:home", "vip:images"}:
+    if data == "vip:home":
+        await q.edit_message_text("📸 صور Exam VIP\nاختر المادة:", reply_markup=vip_categories_keyboard())
+        return
+
+    if data.startswith("vip:show:"):
+        category = data.split(":", 2)[2]
+        if category not in {value for _, value in VIP_CATEGORIES}:
+            await q.answer("القسم غير معروف.", show_alert=True)
+            return
+        try:
+            rows = await asyncio.to_thread(
+                supabase_request, "GET",
+                "bot_vip_images?select=page_number,telegram_file_id&category=eq."
+                + urllib.parse.quote(category, safe="")
+                + "&is_active=eq.true&order=page_number.asc",
+            )
+            if not rows:
+                await q.edit_message_text(
+                    f"📸 {category}\nلا توجد صور مضافة حالياً. ستظهر هنا بعد رفع الصور.",
+                    reply_markup=vip_categories_keyboard(),
+                )
+                return
+            await q.edit_message_text(f"📸 {category}\nجاري إرسال الصور...")
+            total = len(rows)
+            for row in rows:
+                await context.bot.send_photo(
+                    chat_id=q.message.chat_id, photo=row["telegram_file_id"],
+                    caption=f"📸 {category} — الصورة {row['page_number']} من {total}",
+                )
+            await context.bot.send_message(
+                chat_id=q.message.chat_id, text=f"✅ انتهت صور {category}.",
+                reply_markup=vip_categories_keyboard(),
+            )
+        except Exception:
+            log.exception("Could not send VIP subject images for %s", category)
+            await context.bot.send_message(
+                chat_id=q.message.chat_id, text="تعذّر إرسال الصور حالياً. أبلغ الإدارة.",
+                reply_markup=vip_categories_keyboard(),
+            )
+        return
+
+    if data.startswith("vip:upload:"):
+        if not is_admin(q.from_user.id):
+            await q.answer("هذه الخدمة مخصصة للإدارة فقط.", show_alert=True)
+            return
+        category = data.split(":", 2)[2]
+        if category not in {value for _, value in VIP_CATEGORIES}:
+            await q.answer("القسم غير معروف.", show_alert=True)
+            return
+        context.user_data["vip_upload_category"] = category
+        await q.edit_message_text(
+            f"✅ اخترت {category}. أرسل الصور الآن واحدة تلو الأخرى، ثم اضغط /done للانتهاء.",
+            reply_markup=back_keyboard("admin:vip_upload"),
+        )
+        return
+
+    if data == "vip:images":
         try:
             rows = await asyncio.to_thread(
                 supabase_request, "GET",
                 "bot_vip_images?select=page_number,telegram_file_id&category=eq.General%20VIP&is_active=eq.true&order=page_number.asc",
             )
             if not rows:
-                await q.edit_message_text(
-                    "📸 صور Exam VIP\nلا توجد صور مضافة حالياً. ستظهر هنا بعد رفع ملف PDF العام من الإدارة.",
-                    reply_markup=back_keyboard("sub:Semester One:Examination VIP"),
-                )
+                await q.edit_message_text("📚 General VIP\nلا توجد صور مضافة حالياً.", reply_markup=vip_categories_keyboard())
                 return
-            await q.edit_message_text("📸 صور Exam VIP\nجاري إرسال صفحات الملف...")
+            await q.edit_message_text("📚 General VIP\nجاري إرسال الصفحات...")
             total = len(rows)
             for row in rows:
                 await context.bot.send_photo(
-                    chat_id=q.message.chat_id,
-                    photo=row["telegram_file_id"],
-                    caption=f"📸 Exam VIP — الصفحة {row['page_number']} من {total}",
+                    chat_id=q.message.chat_id, photo=row["telegram_file_id"],
+                    caption=f"📚 General VIP — الصفحة {row['page_number']} من {total}",
                 )
             await context.bot.send_message(
-                chat_id=q.message.chat_id,
-                text="✅ انتهت صفحات Exam VIP.",
-                reply_markup=back_keyboard("sub:Semester One:Examination VIP"),
+                chat_id=q.message.chat_id, text="✅ انتهت صفحات General VIP.",
+                reply_markup=vip_categories_keyboard(),
             )
         except Exception:
-            log.exception("Could not send Exam VIP images")
+            log.exception("Could not send General VIP images")
             await context.bot.send_message(
-                chat_id=q.message.chat_id,
-                text="تعذّر إرسال الصور حالياً. أبلغ الإدارة.",
-                reply_markup=back_keyboard("sub:Semester One:Examination VIP"),
+                chat_id=q.message.chat_id, text="تعذّر إرسال الصور حالياً. أبلغ الإدارة.",
+                reply_markup=vip_categories_keyboard(),
             )
         return
 
@@ -641,19 +721,18 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data.startswith("sub:"):
         _, semester, subject = data.split(":", 2)
+        if semester == "Semester One" and subject == "Examination VIP":
+            await q.edit_message_text(
+                "📸 صور Exam VIP\nاختر المادة:",
+                reply_markup=vip_categories_keyboard(),
+            )
+            return
         library = await asyncio.to_thread(get_library)
         items = library.get(semester, {}).get(subject, [])
         if not items:
-            if semester == "Semester One" and subject == "Examination VIP":
-                keyboard = [[InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:images")]]
-                keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
-                await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
-                return
             await q.edit_message_text(subject + "\nلا توجد ملفات مضافة حالياً.", reply_markup=back_keyboard(f"sem:{semester}"))
             return
         keyboard = [[InlineKeyboardButton(item["title"], url=item["url"])] for item in items if item.get("url")]
-        if semester == "Semester One" and subject == "Examination VIP":
-            keyboard.append([InlineKeyboardButton("📸 صور Exam in VIP", callback_data="vip:home")])
         keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
         await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
 
@@ -760,6 +839,35 @@ async def gemini_reply(user_text: str, history: list, audio_data: bytes = None, 
 
 
 async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.message and update.message.photo and is_admin(update.effective_user.id):
+        category = context.user_data.get("vip_upload_category")
+        if category:
+            if not supabase_configured():
+                await update.message.reply_text("رفع الصور يحتاج اتصال قاعدة البيانات في إعدادات Render.")
+                return
+            try:
+                current = await asyncio.to_thread(
+                    supabase_request, "GET",
+                    "bot_vip_images?select=page_number&category=eq."
+                    + urllib.parse.quote(category, safe="")
+                    + "&order=page_number.desc&limit=1",
+                )
+                page_number = (int(current[0]["page_number"]) + 1) if current else 1
+                file_id = update.message.photo[-1].file_id
+                await asyncio.to_thread(
+                    supabase_request, "POST",
+                    "bot_vip_images?on_conflict=category,page_number",
+                    {"category": category, "page_number": page_number,
+                     "telegram_file_id": file_id, "is_active": True},
+                )
+                await update.message.reply_text(
+                    f"✅ تم حفظ الصورة {page_number} في {category}. أرسل التالية أو /done."
+                )
+            except Exception:
+                log.exception("Could not save VIP image for %s", category)
+                await update.message.reply_text("❌ تعذّر حفظ الصورة. حاول مرة أخرى.")
+            return
+
     if update.message and update.message.document and is_admin(update.effective_user.id):
         document = update.message.document
         if document.mime_type != "application/pdf" and not (document.file_name or "").lower().endswith(".pdf"):
@@ -948,6 +1056,7 @@ async def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(CommandHandler("done", done_vip_upload))
     app.add_handler(MessageHandler(filters.ALL, admin_text_input))
     app.add_handler(CallbackQueryHandler(menu))
 
