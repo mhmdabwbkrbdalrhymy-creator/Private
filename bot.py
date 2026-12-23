@@ -516,7 +516,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         if data == "admin:vip_upload":
             await q.edit_message_text(
-                "📸 اختر المادة التي تريد إضافة صورها. بعد الاختيار أرسل الصور واحدة واحدة:",
+                "📸 اختر المادة التي تريد إضافة صورها. بعد الاختيار أرسل ملف PDF أو الصور واحدة واحدة:",
                 reply_markup=vip_categories_keyboard(prefix="vip:upload:"),
             )
             return
@@ -877,8 +877,14 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not supabase_configured():
             await update.message.reply_text("رفع الصور يحتاج اتصال قاعدة البيانات في إعدادات Render.")
             return
-        category = context.user_data.get("vip_upload_category") or "General VIP"
-        if category != "General VIP" and category not in {value for _, value in VIP_CATEGORIES}:
+        category = context.user_data.get("vip_upload_category")
+        if not category:
+            await update.message.reply_text(
+                "لم يتم تحديد المادة لهذا الملف. افتح الإدارة ← إضافة صور VIP، "
+                "واختر المادة أولاً ثم أرسل ملف PDF."
+            )
+            return
+        if category not in {value for _, value in VIP_CATEGORIES}:
             await update.message.reply_text("القسم المختار غير معروف. اختر المادة من لوحة الإدارة مرة أخرى.")
             return
         status = await update.message.reply_text(
