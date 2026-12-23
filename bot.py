@@ -73,10 +73,11 @@ def supabase_request(method, path, payload=None, count=False):
 
 # Existing semesters, subjects, exam names and published links are preserved.
 VIP_CATEGORIES = [
-    ("🧬 Biology", "Biology"), ("⚗️ Chemistry", "Chemistry"),
-    ("🧪 Biochemistry", "Biochemistry"), ("📊 Statistics", "Statistics"),
-    ("⚛️ Physics", "Physics"), ("🩺 Medical Ethics", "Medical Ethics"),
-    ("📖 Islamic Studies", "Islamic Studies"),
+    ("🧪 Biochemistry", "Biochemistry"),
+    ("🧬 Biology", "Biology"),
+    ("⚗️ Chemistry", "Chemistry"),
+    ("⚛️ Physics", "Physics"),
+    ("📊 Statistics", "Statistics"),
 ]
 
 LIBRARY = {
@@ -327,8 +328,8 @@ def back_keyboard(target="home"):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data=target)]])
 
 def vip_categories_keyboard(prefix="vip:show:"):
+    # Keep the student-facing VIP image menu limited to the five requested subjects.
     rows = [[InlineKeyboardButton(label, callback_data=prefix + category)] for label, category in VIP_CATEGORIES]
-    rows.append([InlineKeyboardButton("📚 General VIP", callback_data="vip:images")])
     rows.append([InlineKeyboardButton("⬅️ رجوع", callback_data="sub:Semester One:Examination VIP")])
     return InlineKeyboardMarkup(rows)
 
@@ -871,38 +872,55 @@ async def admin_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message and update.message.document and is_admin(update.effective_user.id):
         document = update.message.document
         if document.mime_type != "application/pdf" and not (document.file_name or "").lower().endswith(".pdf"):
-            await update.message.reply_text("أرسل ملف PDF فقط لرفع صور Exam VIP العامة.")
+            await update.message.reply_text("أرسل ملف PDF للمادة التي اخترتها من «إضافة صور VIP».")
             return
         if not supabase_configured():
             await update.message.reply_text("رفع الصور يحتاج اتصال قاعدة البيانات في إعدادات Render.")
             return
-        status = await update.message.reply_text("📄 استلمت ملف Exam VIP العام، جاري تحويل الصفحات ورفعها...")
+        category = context.user_data.get("vip_upload_category") or "General VIP"
+        if category != "General VIP" and category not in {value for _, value in VIP_CATEGORIES}:
+            await update.message.reply_text("القسم المختار غير معروف. اختر المادة من لوحة الإدارة مرة أخرى.")
+            return
+        status = await update.message.reply_text(
+            f"📄 استلمت ملف {category}، جاري تحويل الصفحات وحفظها..."
+        )
         try:
             tg_file = await context.bot.get_file(document.file_id)
             pdf_bytes = bytes(await tg_file.download_as_bytearray())
             pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
+            current = await asyncio.to_thread(
+                supabase_request, "GET",
+                "bot_vip_images?select=page_number&category=eq."
+                + urllib.parse.quote(category, safe="")
+                + "&order=page_number.desc&limit=1",
+            )
+            first_page = (int(current[0]["page_number"]) + 1) if current else 1
             uploaded = 0
-            for page_index, page in enumerate(pdf, start=1):
+            for offset, page in enumerate(pdf, start=0):
+                page_number = first_page + offset
                 pix = page.get_pixmap(matrix=fitz.Matrix(1.7, 1.7), alpha=False)
                 image_bytes = pix.tobytes("jpeg")
                 photo_file = io.BytesIO(image_bytes)
-                photo_file.name = f"exam_vip_{page_index:02d}.jpg"
+                photo_file.name = f"{category.lower().replace(' ', '_')}_{page_number:02d}.jpg"
                 sent = await context.bot.send_photo(
                     chat_id=update.effective_chat.id,
                     photo=photo_file,
-                    caption=f"📸 Exam VIP — الصفحة {page_index} من {len(pdf)}",
+                    caption=f"📸 {category} — الصفحة {offset + 1} من {len(pdf)}",
                 )
                 file_id = sent.photo[-1].file_id
                 await asyncio.to_thread(
                     supabase_request, "POST",
                     "bot_vip_images?on_conflict=category,page_number",
-                    {"category": "General VIP", "page_number": page_index,
+                    {"category": category, "page_number": page_number,
                      "telegram_file_id": file_id, "is_active": True},
                 )
                 uploaded += 1
-            await status.edit_text(f"✅ تم رفع {uploaded} صفحات إلى قسم Exam VIP العام. الصور أصبحت محفوظة وجاهزة للطلاب.")
+            context.user_data.pop("vip_upload_category", None)
+            await status.edit_text(
+                f"✅ تم تحويل وحفظ {uploaded} صفحة في قسم {category}. الصور جاهزة للطلاب."
+            )
         except Exception:
-            log.exception("Could not process Exam VIP PDF upload")
+            log.exception("Could not process VIP PDF upload for %s", category)
             await status.edit_text("❌ حصل خطأ أثناء تحويل أو حفظ الصور. راجع إعدادات البوت وقاعدة البيانات.")
         return
 
