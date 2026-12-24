@@ -723,10 +723,12 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data.startswith("sub:"):
         _, semester, subject = data.split(":", 2)
         if semester == "Semester One" and subject == "Examination VIP":
-            await q.edit_message_text(
-                "📸 صور Exam VIP\nاختر المادة:",
-                reply_markup=vip_categories_keyboard(),
-            )
+            library = await asyncio.to_thread(get_library)
+            items = library.get(semester, {}).get(subject, [])
+            keyboard = [[InlineKeyboardButton(item["title"], url=item["url"])] for item in items if item.get("url")]
+            keyboard.append([InlineKeyboardButton("📸 صور Exam VIP", callback_data="vip:home")])
+            keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data=f"sem:{semester}")])
+            await q.edit_message_text(subject, reply_markup=InlineKeyboardMarkup(keyboard))
             return
         library = await asyncio.to_thread(get_library)
         items = library.get(semester, {}).get(subject, [])
