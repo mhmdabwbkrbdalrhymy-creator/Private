@@ -702,19 +702,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         library = await asyncio.to_thread(get_library)
         subjects = library.get(semester, {})
         if not subjects:
-            if semester == "Semester Three":
-                message = (
-                    "😂😂 يا زول إنت مستعجل على شنو؟! أها، أبرد شوية بس!\n\n"
-                    "كدي إنت أول حاجة كملت السيمستر الأول دا؟ 😂\n"
-                    "أصبر يا زولي، الشفقة خليها، وما تستعجل على الرزق!\n\n"
-                    "لسه نحن في بداية المشوار، خلينا نكمل السيمستر الأول على خير، وبعد داك لكل حادث حديث.\n\n"
-                    "إن شاء الله بالراحة كدا، خطوة خطوة، نكمل السيمستر الأول، ونرتب أمورنا، وبعدها ندخل السيمستر التاني وباقي السمسترات سوا، ونمشي المشوار دا كلنا مع بعض.\n\n"
-                    "ما تشفق يا زولي، كل حاجة بوقتها حلوة. ❤️\n\n"
-                    "نيرفيتي معاكم خطوة بخطوة.. ولسه الجايات أحلى بإذن الله! 🌟"
-                )
-                await q.edit_message_text(message, reply_markup=back_keyboard("home"))
-            else:
-                await q.edit_message_text(f"{semester}\nلا توجد مواد مضافة حالياً.", reply_markup=back_keyboard("home"))
+            await q.edit_message_text(f"{semester}\nلا توجد مواد مضافة حالياً.", reply_markup=back_keyboard("home"))
             return
         keyboard = [[InlineKeyboardButton(subject, callback_data=f"sub:{semester}:{subject}")] for subject in subjects]
         keyboard.append([InlineKeyboardButton("⬅️ رجوع", callback_data="home")])
