@@ -702,7 +702,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         library = await asyncio.to_thread(get_library)
         subjects = library.get(semester, {})
         if not subjects:
-            if semester in {"Semester Two", "Semester Three", "Semester Four", "Semester Five", "Semester Six"}:
+            if semester == "Semester Three":
                 message = (
                     "😂😂 يا زول إنت مستعجل على شنو؟! أها، أبرد شوية بس!\n\n"
                     "كدي إنت أول حاجة كملت السيمستر الأول دا؟ 😂\n"
